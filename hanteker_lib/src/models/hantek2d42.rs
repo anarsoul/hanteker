@@ -595,6 +595,42 @@ impl Hantek2D42 {
         }
     }
 
+    /// Asks the device whether it has a generator: the 2D42 and 2D72 do, the
+    /// 2C42 and 2C72 do not.
+    ///
+    /// The models without one still put a square out where the generator
+    /// would be, 1 kHz when switched on, and take
+    /// [`Self::set_awg_frequency`] and [`Self::set_awg_duty_square`] for it.
+    pub fn read_has_generator(&mut self) -> Result<bool, Hantek2D42Error> {
+        const FAILED_ACTION: &str = "reading whether there is a generator";
+
+        let cmd: RawCommand = Self::cmd(FUNC_SCREEN_READ)
+            .set_cmd(SCREEN_READ_HAS_AWG)
+            .set_val0(0)
+            .into();
+        self.usb
+            .write(WRITE_ENDPOINT, &cmd)
+            .map_err(|error| Hantek2D42Error::HantekUsbError {
+                error,
+                failed_action: FAILED_ACTION,
+            })?;
+
+        let mut reply = [0u8; CAPTURE_PACKET];
+        let len = self.usb.read(READ_ENDPOINT, &mut reply).map_err(|error| {
+            Hantek2D42Error::HantekUsbError {
+                error,
+                failed_action: FAILED_ACTION,
+            }
+        })?;
+        // Marker, length, function group, command, value.
+        if len != 5 || reply[2] != 3 || reply[3] != SCREEN_REPLY_HAS_AWG || reply[4] > 1 {
+            return Err(Hantek2D42Error::UnexpectedReply {
+                failed_action: FAILED_ACTION,
+            });
+        }
+        Ok(reply[4] == 1)
+    }
+
     // ================================================================ CHANNEL
 
     pub fn enable_channel(&mut self, channel_no: usize) -> Result<(), Hantek2D42Error> {
@@ -1410,6 +1446,9 @@ impl Hantek2D42 {
             })
     }
 
+    /// Sets the frequency of the generator in Hz. The device takes it in any
+    /// of its functions, and the models without a generator take it for the
+    /// square they put out instead.
     pub fn set_awg_frequency(&mut self, frequency: f32) -> Result<(), Hantek2D42Error> {
         // TODO sanitize frequency?
 
@@ -1479,6 +1518,9 @@ impl Hantek2D42 {
             })
     }
 
+    /// Sets the part of the period that the square is high, 0 to 1. As with
+    /// [`Self::set_awg_frequency`], the device takes it in any of its
+    /// functions, the models without a generator too.
     pub fn set_awg_duty_square(&mut self, duty: f32) -> Result<(), Hantek2D42Error> {
         // TODO sanitize duty?
 
@@ -1615,6 +1657,19 @@ impl Hantek2D42 {
             });
         }
         Ok([reply[4], reply[5], reply[6], reply[7]])
+    }
+
+    /// Reads the frequency the generator is set to, in Hz. On models without
+    /// a generator that is the frequency of the square they put out.
+    pub fn read_awg_frequency(&mut self) -> Result<u32, Hantek2D42Error> {
+        Ok(u32::from_le_bytes(self.read_awg(AWG_FREQ)?))
+    }
+
+    /// Reads the part of the period that the square of the generator is
+    /// high, 0 to 1. On models without a generator that is of the square
+    /// they put out.
+    pub fn read_awg_duty_square(&mut self) -> Result<f32, Hantek2D42Error> {
+        Ok(self.read_awg(AWG_SQUARE_DUTY)?[0] as f32 / 100.0)
     }
 
     /// Reads the generator settings from the device. It answers on models
