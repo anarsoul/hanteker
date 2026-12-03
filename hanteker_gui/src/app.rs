@@ -298,6 +298,9 @@ impl HantekerApp {
                 }
                 Event::Disconnected => {
                     self.link = Link::Disconnected;
+                    // What this device did not have the next one may.
+                    self.unavailable.clear();
+                    self.has_generator = None;
                     self.auto_setting = false;
                     self.mode = AcquireMode::Stop;
                     self.sent_acquire = None;
