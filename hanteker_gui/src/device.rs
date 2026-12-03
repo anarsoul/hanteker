@@ -10,7 +10,7 @@ use eframe::egui;
 use hanteker_lib::device::cfg::DeviceFunction;
 use hanteker_lib::device::usb::HantekUsbError;
 use hanteker_lib::models::hantek2d42::{
-    AwgReadback, DmmReading, Hantek2D42, Hantek2D42Error, RawScopeSettings,
+    AwgReadback, DmmReading, Hantek2D42, Hantek2D42Error, RawScopeSettings, model_name,
 };
 use log::{debug, warn};
 
@@ -545,6 +545,18 @@ impl Worker {
                 debug!("the device does not tell its model: {}", describe(&error));
                 None
             }
+        };
+        // All the models call themselves the same over USB: name the one
+        // this is, if it tells.
+        let info = match self.has_generator {
+            Some(has_generator) => {
+                let serial = device.read_serial_number().unwrap_or_else(|error| {
+                    debug!("can not read the serial number: {}", describe(&error));
+                    None
+                });
+                format!("Hantek {}", model_name(has_generator, serial.as_deref()))
+            }
+            None => info,
         };
 
         self.device = Some(device);

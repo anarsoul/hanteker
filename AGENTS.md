@@ -79,6 +79,9 @@ What the device does that is not obvious:
   put a square out instead, and take the frequency and the square duty of
   the generator for it, in any function. They refuse to switch to the
   generator.
+- All the models are `HT2xxLxx` over USB. Which one it is the device makes
+  up itself from the generator and the end of its serial number, `-70` or
+  `-40`: `read_model`. A device may have no serial number.
 - Setting command `0x17` is the self-calibration. Never send it.
 
 ## Building and checking

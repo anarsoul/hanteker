@@ -38,6 +38,8 @@ const AUTO_SET_TIMEOUT: Duration = Duration::from_millis(30000);
 const REPLY_MARKER: u8 = 0x55;
 const SETTINGS_REPLY_LEN: usize = 25;
 const AWG_REPLY_LEN: usize = 10;
+/// The length of the serial number in the reply that tells it.
+const SERIAL_LEN: usize = 32;
 
 /// The generator puts out no more than this many volts to either side of
 /// zero: amplitude and offset together have to stay within.
@@ -629,6 +631,45 @@ impl Hantek2D42 {
             });
         }
         Ok(reply[4] == 1)
+    }
+
+    /// Reads the serial number of the device, like `CN19010072001598-70`.
+    /// `None` if it has none.
+    pub fn read_serial_number(&mut self) -> Result<Option<String>, Hantek2D42Error> {
+        const FAILED_ACTION: &str = "reading the serial number";
+
+        let cmd: RawCommand = Self::cmd(FUNC_SCREEN_READ)
+            .set_cmd(SCREEN_READ_SERIAL)
+            .set_val0(0)
+            .into();
+        self.usb
+            .write(WRITE_ENDPOINT, &cmd)
+            .map_err(|error| Hantek2D42Error::HantekUsbError {
+                error,
+                failed_action: FAILED_ACTION,
+            })?;
+
+        let mut reply = [0u8; CAPTURE_PACKET];
+        let len = self.usb.read(READ_ENDPOINT, &mut reply).map_err(|error| {
+            Hantek2D42Error::HantekUsbError {
+                error,
+                failed_action: FAILED_ACTION,
+            }
+        })?;
+        // Marker, length, function group, command, the text.
+        if len < 4 + SERIAL_LEN || reply[2] != 3 || reply[3] != SCREEN_READ_SERIAL {
+            return Err(Hantek2D42Error::UnexpectedReply {
+                failed_action: FAILED_ACTION,
+            });
+        }
+        Ok(parse_serial(&reply[4..4 + SERIAL_LEN]))
+    }
+
+    /// Reads which of the models the device is: see [`model_name`].
+    pub fn read_model(&mut self) -> Result<String, Hantek2D42Error> {
+        let has_generator = self.read_has_generator()?;
+        let serial = self.read_serial_number()?;
+        Ok(model_name(has_generator, serial.as_deref()))
     }
 
     // ================================================================ CHANNEL
@@ -1738,9 +1779,53 @@ impl Hantek2D42 {
     }
 }
 
+/// The text of a serial number as the device sends it. A device that was
+/// never given one sends what its empty flash holds.
+fn parse_serial(raw: &[u8]) -> Option<String> {
+    let text: Vec<u8> = raw.iter().copied().take_while(|&byte| byte != 0).collect();
+    if text.is_empty() || !text.iter().all(u8::is_ascii_graphic) {
+        return None;
+    }
+    String::from_utf8(text).ok()
+}
+
+/// The name of the model, like `2C72`, the way the device puts it together
+/// for its own screen: C or D by whether it has a generator, 42 or 72 by
+/// what follows the dash of its serial number, 40 or 70. Where the serial
+/// number does not tell, the name is `2Cx2` or `2Dx2`.
+pub fn model_name(has_generator: bool, serial: Option<&str>) -> String {
+    let letter = if has_generator { 'D' } else { 'C' };
+    let bandwidth = serial.and_then(|serial| serial.split_once('-'));
+    let digits = match bandwidth {
+        Some((_, rest)) if rest.starts_with("70") => "72",
+        Some((_, rest)) if rest.starts_with("40") => "42",
+        _ => "x2",
+    };
+    format!("2{letter}{digits}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_names() {
+        assert_eq!(model_name(true, Some("CN19010072001598-70")), "2D72");
+        assert_eq!(model_name(false, Some("CN19010072001598-70")), "2C72");
+        assert_eq!(model_name(false, Some("CN19010040001598-40")), "2C42");
+        assert_eq!(model_name(true, Some("CN19010072001598")), "2Dx2");
+        assert_eq!(model_name(false, Some("CN1901-7")), "2Cx2");
+        assert_eq!(model_name(false, None), "2Cx2");
+    }
+
+    #[test]
+    fn serial_numbers() {
+        let mut raw = [0u8; SERIAL_LEN];
+        assert_eq!(parse_serial(&raw), None);
+        raw[..19].copy_from_slice(b"CN19010072001598-70");
+        assert_eq!(parse_serial(&raw).as_deref(), Some("CN19010072001598-70"));
+        assert_eq!(parse_serial(&[0xff; SERIAL_LEN]), None);
+    }
 
     #[test]
     fn scope_settings_reply() {
