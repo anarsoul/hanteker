@@ -166,7 +166,7 @@ to what happens every time. The legend in the header of the screen tells
 how many traces the red end stands for: 16 at least, so that a few captures
 are not called often. Traces that fade count for less as they do.
 
-![The PDM stream of the first picture with Graded: the edges of the short pulses warm, the rare low level in the middle violet](screenshots/graded.png)
+![The PDM stream of the first picture with Graded: the levels and the edges that are always there warm, the rare ones violet](screenshots/graded.png)
 
 `Histogram` shows how often each trace is at each level, as bars in a strip
 right of the screen, at the levels of the screen: the levels a signal has,
@@ -203,32 +203,36 @@ up from the left again.
 The PDM stream of the pictures is of 4 Mbit/s. It is no square wave: its
 bits are of any pattern, and the fastest they can change, 1010, is 2 MHz.
 That is where the noise of such a stream is shaped to, away from the signal
-it carries, far below. Bits with edges repeat all of that around every
-multiple of the 4 MHz of the clock, weaker each time.
+it carries, far below. Each bit lasts all of its 250 ns, and bits like that
+have nothing at the multiples of the 4 MHz of the clock: the noise comes
+again between each two of them, around 6, 10, 14 MHz and on, weaker each
+time, with a dip at every multiple.
 
 At 2 µs per division, the picture of the spectrum further down, the device
 samples at 50 MSa/s and half of that is above the 20 MHz of the bandwidth
-limit, which is on: nothing can be aliased, and all is where it belongs. The noise
-has its peak at 2 MHz and comes again around 6 MHz and beyond, and there
-are lines of the clock at 4, 8, 12, 16, 20 and 24 MHz.
+limit, which is on: nothing can be aliased, and all is where it belongs. The
+noise has its peak around 2 MHz and comes again around 6, 10, 14, 18 and
+22 MHz, and between them are the dips, at 4, 8, 12, 16 and 20 MHz.
 
-At 5 µs it samples at 20 MSa/s, and the spectrum ends at 10 MHz. The line
-at 12 MHz is 8 MHz from 20 MHz, those at 16 and 24 MHz are 4 MHz from it:
-they land on the lines at 8 and 4 MHz, which are there anyway, and the one
-at 20 MHz lands on 0. The noise does the same: what is around 18 and
-22 MHz lands around 2 MHz, what is around 14 MHz around 6 MHz. What is between 10 and 20 MHz lies mirrored over
-what is below 10 MHz. Nothing of it stands out, and that is why no
-warning is given.
+At 5 µs it samples at 20 MSa/s, and the spectrum ends at 10 MHz. What is
+between 10 and 20 MHz lies mirrored over what is below 10 MHz: the noise
+around 18 and 22 MHz lands around 2 MHz, that around 14 MHz around 6 MHz,
+and the dips at 12 and 16 MHz land on those at 8 and 4 MHz, which stay
+dips. The picture looks as the stream does, and that is why no warning is
+given. In the two dips there is a thin line each, what little of the clock
+is in the stream: seen here, where a point of the spectrum is of fewer Hz
+and has less of the noise.
 
 ![The spectrum at 5 µs per division: aliased, but without a warning](screenshots/spectrum-5us.png)
 
-At 10 µs it samples at 10 MSa/s, and the spectrum ends at 5 MHz. The lines
-at 8 and 12 MHz are both 2 MHz from 10 MHz and show at 2 MHz, in the
-middle of the peak of the noise, where the stream has no line. Those at 16
-and 24 MHz show on the one at 4 MHz. All of the
-noise from 5 to 20 MHz is laid over the 5 MHz that are shown, mirrored,
-straight and mirrored again: what is shown is the sum of four bands, and
-which of it is of the first can not be told.
+At 10 µs it samples at 10 MSa/s, and the spectrum ends at 5 MHz. The noise
+around 6 and 14 MHz is 4 MHz from 10 and from 20 MHz and lands on the dip
+at 4 MHz, which is gone; that around 18 and 22 MHz lands around 2 MHz
+again, and the lines of the clock at 8 and 12 MHz, both 2 MHz from 10 MHz,
+show there too, where the stream has no line: the peak that is marked. All
+of the noise from 5 to 20 MHz is laid over the 5 MHz that are shown,
+mirrored, straight and mirrored again: what is shown is the sum of four
+bands, and which of it is of the first can not be told.
 
 ![The spectrum at 10 µs per division: Aliasing likely](screenshots/spectrum-10us.png)
 
@@ -300,7 +304,7 @@ onto a peak it is near, and the row tells how far apart they are, in Hz and
 in dB. The cursors of levels are read in dB as well. All of it changes
 three times a second, as the peak does.
 
-![The spectrum of the PDM stream at 2 µs per division, the mean of 16 captures, its peak marked](screenshots/spectrum.png)
+![The spectrum of the PDM stream at 2 µs per division, Average at 16 captures, its peak marked and told](screenshots/spectrum.png)
 
 `Math`, after the channels, adds a trace computed from both of them, in
 volts: their sum, their difference or their product. It is drawn around the
