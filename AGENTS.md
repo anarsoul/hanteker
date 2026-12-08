@@ -157,7 +157,8 @@ one: say so when a change was not tried on hardware.
 
 ## Working with the device
 
-- Tested with a Hantek 2C72, on Linux, macOS and Windows.
+- Tested with a Hantek 2C72, on Linux, macOS and Windows. A user tried a
+  2D42 on macOS, with the patched firmware and the generator.
 - Only one program can have the device. See that no `hanteker_gui` or
   `hanteker_cli` of the user is running before using it.
 - Leave it as it was found: unlocked, its settings as they were. Read the

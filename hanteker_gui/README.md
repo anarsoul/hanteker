@@ -346,6 +346,7 @@ high, and the `Generator` tab is off.
 The `Generator` tab is for the models that have one, the 2D42 and 2D72. Its
 controls take over what the generator is set to, changes go to the device as
 they are made, within what the device lets choose with its own keys. The
+amplitude is that of the peak: 1 V goes from -1 V to 1 V. The
 picture shows what the settings make, drawn the way the device computes it:
 it is not a measurement. Whether the output is on the device does not tell,
 so that is only known once it is turned on or off here.

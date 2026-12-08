@@ -17,7 +17,8 @@ device has after the call's other settings, and refused if they are not on
 the screen.
 
 `capture` writes the samples to its output as they come from the device, a
-byte each. `awg` is for the models with a generator, the 2D42 and 2D72.
+byte each. `awg` is for the models with a generator, the 2D42 and 2D72;
+its amplitude is that of the peak, 1 V goes from -1 V to 1 V.
 `shell` writes a completion script for a shell. `--help` tells the rest, for
 each of the commands too.
 
