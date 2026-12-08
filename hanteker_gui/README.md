@@ -24,7 +24,8 @@ has nothing to do but to answer, and sends captures about a hundred times as
 fast. `Stop` unlocks it, and leaves the scope running or stopped as it was
 before; so does an error that stops it. `Single` takes one capture and
 leaves the scope stopped with it, and so does `Run` if the trigger mode is
-`Single`. While a single capture is waited for, `Stop` ends that.
+`Single`. While it runs, `Single` stops it with the next capture. While a
+single capture is waited for, `Stop` ends that.
 
 The device has four or five captures in a second, whatever is done here: so
 long it takes to start again after each. With the firmware patch of
