@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, RichText};
-use hanteker_lib::device::cfg::{DeviceFunction, DmmMode, Scale, TimeScale, TriggerMode};
+use hanteker_lib::device::cfg::{AwgType, DeviceFunction, DmmMode, Scale, TimeScale, TriggerMode};
 use hanteker_lib::models::VirtualSignal;
 use hanteker_lib::models::hantek2xx2::{
     BANDWIDTH_LIMITED_HZ, DmmReading, FirmwarePatch, model_bandwidth_hz,
@@ -633,6 +633,15 @@ impl HantekerApp {
                 // Not while a change made here is still on its way.
                 Event::TestSignal(Some(read), applied) => {
                     if self.test_signal_applied.is_none() || self.device.is_current(applied) {
+                        // As far as the controls go: what they would
+                        // bring within would be sent to the device as a
+                        // change nobody made.
+                        let read = TestSignal {
+                            frequency_hz: read
+                                .frequency_hz
+                                .clamp(1, AwgType::Square.max_frequency()),
+                            duty: read.duty.min(100),
+                        };
                         self.test_signal = read;
                         self.test_signal_applied = Some(read);
                     }
