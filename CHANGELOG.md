@@ -1,0 +1,83 @@
+# Changelog
+
+What changed from one release of Hanteker to the next. The format is that
+of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
+versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- A patch for the firmware of the device, in `firmware/`: a capture comes
+  whole for one request, and the device can be told to be quicker about
+  starting again after one, `Capture rate` in the GUI: 25 captures a second
+  and more, where the stock firmware has four or five. `FIRMWARE.md` tells
+  how firmware is backed up and written.
+- The models without a generator, the 2C42 and 2C72: the name of the model
+  that is connected, and the square they put out instead, `Test signal`.
+- GUI: the traces of past captures retained, for a time or for good, in the
+  colours of their channels or `Graded` by how often a place was passed.
+- GUI: the sample rate, and a warning where a capture may be or looks
+  aliased.
+- GUI: the measurements are a table with a row for each trace, of the
+  mean of the captures since it was last shown. `Measure` chooses its
+  columns, among them the new `AC RMS`, `+Width`, `-Width`, `Rise` and
+  `Fall`; it folds away, and tells where a signal is clipped.
+- GUI: the spectrum as the mean of 4, 16 or 64 captures, with a window,
+  `Hann` or `Rectangular`, a scale of 5, 10 or 20 dB to the division, the
+  level at its top found or dragged, markers that hold onto the peak they
+  are near, and cursors of levels.
+- GUI: `Histogram`, how often each trace is at each level, in a strip right
+  of the screen. The key `H`.
+- GUI: `Presets` in the toolbar: the settings of the scope and how the
+  capture is shown, kept under a name, files in `hanteker/presets` of the
+  configuration folder.
+- GUI: the wheel of the mouse turns the time base, and with Shift or over
+  the marker of a channel its scale; the keys `↑` and `↓`; `?` or `F1` for
+  a window that tells the keys and what the mouse does.
+- GUI: the trigger level in volts, typed in too, and `50 %`, the key `T`,
+  which puts it in the middle of the signal.
+- GUI: arrows where a trace is beyond the screen, and what is under the
+  pointer, and what a marker is at, in the status bar and beside it.
+- GUI: `Single` while it runs.
+- GUI: `--connect`, `--run`, `--version`, `--log`, and `Copy info` for a
+  bug report. An error that ends the program is written to `error.log` and
+  on Windows shown.
+- GUI: `--fallback-adapter`, drawing without the GPU, which is also done
+  by itself where the GPU fails.
+- GUI: an icon.
+- A virtual device, `Hantek2xx2::open_virtual` in the library and
+  `--virtual` or the `Virtual` button in the GUI: a 2D72 made in the
+  program, with signals made in it, for trying and testing without a
+  device.
+- GUI: an MCP server, off unless turned on under `Device` or with `--mcp`:
+  another program of the same computer, an agent most of all, connects,
+  sets, captures and reads measurements, samples, the spectrum and
+  pictures through it.
+- Releases: the programs built for Linux, Windows and macOS, the GUI for
+  macOS as `Hanteker.app`.
+
+### Changed
+
+- The library talks USB with [nusb](https://crates.io/crates/nusb), not
+  rusb: no libusb is needed to build or to run. Nothing of the USB library
+  is in its API, and `Hantek2xx2::open` claims the device.
+- The library keeps no copy of the settings: they are read from the device.
+  Its errors tell what failed, where it panicked before.
+- `hantek2d42` in the library is `hantek2xx2`.
+- Rust 1.96 or newer.
+- GUI: the views are in the toolbar, the exports at its right, `Math` is a
+  section of the controls. The scale is shown with the probe in it.
+- GUI: far less work for each capture: the window is drawn once for one,
+  not twice, the retained traces and the spectrum take a fraction of what
+  they did.
+
+### Fixed
+
+- A capture that was asked for with no bytes, or not read to its end, had
+  the stock firmware write samples over its own settings: neither is done
+  any more.
+- GUI: the device is left unlocked when the program ends, however it ends,
+  and the window stays responsive while the device does not answer.
+- GUI: measurements of a capture in the units it was taken at.
+- CLI: options that did nothing or panicked.
