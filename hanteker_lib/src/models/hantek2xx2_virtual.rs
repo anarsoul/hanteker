@@ -991,6 +991,8 @@ mod tests {
         device.set_awg_type(AwgType::Square).unwrap();
         device.set_awg_frequency(2000).unwrap();
         device.set_awg_amplitude(1.5).unwrap();
+        // The peak: none below zero.
+        assert!(device.set_awg_amplitude(-1.5).is_err());
         device.set_awg_offset(-0.5).unwrap();
         device.set_awg_duty_square(0.25).unwrap();
         device.awg_start().unwrap();

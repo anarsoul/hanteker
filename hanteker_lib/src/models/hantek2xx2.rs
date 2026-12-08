@@ -1910,6 +1910,13 @@ impl Hantek2xx2 {
     /// was measured on a 2D42.
     pub fn set_awg_amplitude(&mut self, amplitude: f32) -> Result<(), Hantek2xx2Error> {
         check_level("amplitude", amplitude)?;
+        // It is the peak, to either side of the offset: there is none
+        // below zero.
+        if amplitude < 0.0 {
+            return Err(Hantek2xx2Error::InvalidArgument(format!(
+                "an amplitude of {amplitude} V, it is the peak and not below zero"
+            )));
+        }
         let (raw, sign) = awg_level_value(amplitude);
         let cmd: RawCommand = Self::cmd(FUNC_AWG_SETTING)
             .set_cmd(AWG_AMPLITUDE)
