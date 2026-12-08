@@ -15,7 +15,7 @@ use crate::device::{
 };
 use crate::export::{self, Saved};
 use crate::format::{format_math, format_scale, format_si, format_volts, format_wait, pretty_unit};
-use crate::measure;
+use crate::measure::{self, Measure};
 use crate::retain::{self, Retain, Retained};
 use crate::screen::{
     self, CHANNEL_COLORS, Graph, GraphLine, MATH_CHANNEL, Marker, ScreenInfo, Trace,
@@ -195,6 +195,10 @@ pub struct HantekerApp {
     traces: Vec<Trace>,
     /// The measurements below the screen, and the capture, settings and
     /// math they were last added of: other settings start them anew.
+    /// The measurements that are shown, in the order of their columns.
+    measures: Vec<Measure>,
+    /// Whether they are shown, or leave their room to the screen.
+    measures_on: bool,
     readout: measure::Readout,
     readout_of: Option<(u64, Settings, MathOp)>,
     /// The same for the highest peak of the spectrum, and what the spectrum
@@ -363,6 +367,8 @@ impl HantekerApp {
             capture_since: Instant::now(),
             capture_scale: TimeScale::ms1,
             traces: Vec::new(),
+            measures: state.measures.clone(),
+            measures_on: state.measures_on,
             readout: measure::Readout::default(),
             readout_of: None,
             peak_readout: measure::Readout::default(),
@@ -944,6 +950,8 @@ impl HantekerApp {
             capture_rate: self.capture_rate,
             retain: self.retain,
             retain_graded: self.retain_graded,
+            measures: self.measures.clone(),
+            measures_on: self.measures_on,
         }
     }
 
@@ -995,6 +1003,9 @@ impl HantekerApp {
         }
         if pressed(plain, egui::Key::A) && self.can_auto() {
             self.auto_set();
+        }
+        if scope && pressed(plain, egui::Key::M) {
+            self.measures_on = !self.measures_on;
         }
         if !scope || self.auto_setting {
             return;
@@ -1231,7 +1242,8 @@ impl HantekerApp {
         // The measurements of each trace, the row of how it is shown, and
         // the two rows of cursors, which XY has none of.
         let cursors = if self.view == View::Xy { 0 } else { 2 };
-        let rows = self.traces.len().max(1) + math.is_some() as usize + 1 + cursors;
+        let table = self.readout_table(ui, math.as_ref(), ui.available_width());
+        let rows = self.readout_lines(&table) + 1 + cursors;
         let readout_height = 24.0 * rows as f32;
         let mut size = ui.available_size();
         size.y = (size.y - readout_height).max(100.0);
@@ -1298,7 +1310,7 @@ impl HantekerApp {
         }
 
         self.measure(ui.ctx(), math.as_ref());
-        self.readout(ui, math.as_ref());
+        self.readout(ui, math.as_ref(), &table);
         self.shown_row(ui, peak);
         if self.view != View::Xy {
             self.cursor_readout(ui);
@@ -1562,6 +1574,11 @@ impl HantekerApp {
     /// there is to choose for the view.
     fn shown_row(&mut self, ui: &mut egui::Ui, peak: Option<String>) {
         ui.horizontal(|ui| {
+            ui.checkbox(&mut self.measures_on, "")
+                .on_hover_text("Shows the measurements, or leaves their room to the screen. M");
+            self.measure_menu(ui);
+            ui.separator();
+
             if self.view == View::Spectrum {
                 self.spectrum_choices(ui, peak);
                 return;

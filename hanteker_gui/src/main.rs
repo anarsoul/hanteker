@@ -126,9 +126,10 @@ fn options(state: &state::State, fallback: bool) -> eframe::NativeOptions {
             // Or the window gets no more than three quarters of the screen,
             // which is less than that on the screen of a laptop.
             .with_clamp_size_to_monitor_size(false)
-            // Narrower, and the row of measurements under the screen, which
-            // is 850 points next to the 300 of the controls, loses its end.
-            .with_min_inner_size([1200.0, 560.0]),
+            // Narrower, and the toolbar, which is 640 points next to the 300
+            // of the controls, loses its end. The table of the measurements
+            // goes on below where it does not fit.
+            .with_min_inner_size([940.0, 560.0]),
         ..Default::default()
     };
     if fallback

@@ -71,11 +71,13 @@ There are keys for what is used most, as long as nothing is being typed in:
 | `A` | Auto |
 | `←` `→` | Slower or faster time base |
 | `1` `2` | Channel on or off |
+| `M` | The measurements, shown or not |
 | `Ctrl+S` | Save as CSV |
 | `Ctrl+P` | Save as PNG |
 
 The size of the window, the cursors, the capture rate, `Retain` with
-`Graded` and the folder of the last file saved are remembered for the next start, in
+`Graded`, what `Measure` has chosen and whether it is shown, and the folder
+of the last file saved are remembered for the next start, in
 `hanteker/gui.conf` where the settings of programs are kept: `~/.config` on
 Linux.
 
@@ -178,15 +180,21 @@ which of it is of the first can not be told.
 
 ![The spectrum at 10 µs per division: Aliasing likely](screenshots/spectrum-10us.png)
 
-Below the screen are measurements taken from the captured samples: voltages,
-and frequency, period and duty cycle if the screen holds a whole period.
+Below the screen are measurements taken from the captured samples, a table
+with a row for each trace and a column for each measurement: voltages, and
+frequency, period and duty cycle if the screen holds a whole period. Where
+the window is too narrow for all the columns the table goes on below.
+`Measure`, in the row below the table, chooses which of them it has. The
+box before it, and the key `M`, fold the table away and leave its room to
+the screen.
 They change three times a second, to be read: each is the mean of the
 captures shown since the last change. A change of the settings shows the
 new values at once; after one of the time base, a scale or a probe there are
 none until a capture comes that was taken with it, and the capture shown
-can not be saved before. `Clipped` at the end of the row of a channel tells
-that its signal goes beyond what the device captures at its scale and
-position: its voltages are off then.
+can not be saved before. The voltages of a channel are red where its signal
+goes beyond what the device captures at its scale and position: they are
+off then, and `Vpp` is told as more than what is left of it. So are those
+of the math trace, which is made of both.
 
 `Time cursors` and `Voltage cursors` put two cursors each on the screen, to
 drag where needed. Times are read from the trigger point, voltages in the

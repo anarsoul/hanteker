@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::device::CaptureRate;
+use crate::measure::Measure;
 use crate::retain::Retain;
 
 /// Nothing of this is worth a complaint if it can not be read or written:
@@ -21,6 +22,11 @@ pub struct State {
     pub retain: Retain,
     /// The retained traces in colours for how often they pass.
     pub retain_graded: bool,
+    /// The measurements that are shown, in the order of their columns.
+    pub measures: Vec<Measure>,
+    /// Whether the measurements are shown, or leave their room to the
+    /// screen.
+    pub measures_on: bool,
 }
 
 impl Default for State {
@@ -35,6 +41,8 @@ impl Default for State {
             capture_rate: CaptureRate::default(),
             retain: Retain::default(),
             retain_graded: false,
+            measures: Measure::DEFAULT.to_vec(),
+            measures_on: true,
         }
     }
 }
@@ -68,6 +76,18 @@ impl State {
                 }
                 "retain" => state.retain = Retain::from_name(value).unwrap_or(state.retain),
                 "retain_graded" => state.retain_graded = value == "true",
+                "measures_on" => state.measures_on = value != "false",
+                "measures" => {
+                    // None is a choice too. What is not known is left out,
+                    // and they are in the order they are shown in, whatever
+                    // the order they were written in.
+                    let named: Vec<Measure> =
+                        value.split(',').filter_map(Measure::from_name).collect();
+                    state.measures = Measure::ALL
+                        .into_iter()
+                        .filter(|measure| named.contains(measure))
+                        .collect();
+                }
                 _ => {}
             }
         }
@@ -98,6 +118,9 @@ impl State {
         text += &format!("capture_rate={}\n", self.capture_rate.name());
         text += &format!("retain={}\n", self.retain.name());
         text += &format!("retain_graded={}\n", self.retain_graded);
+        let measures: Vec<&str> = self.measures.iter().map(|measure| measure.name()).collect();
+        text += &format!("measures={}\n", measures.join(","));
+        text += &format!("measures_on={}\n", self.measures_on);
         text
     }
 
@@ -157,12 +180,22 @@ mod tests {
             capture_rate: CaptureRate::Fastest,
             retain: Retain::Secs5,
             retain_graded: true,
+            measures: vec![Measure::Vpp, Measure::Duty],
+            measures_on: false,
         };
         assert_eq!(State::from_text(&state.to_text()), state);
         assert_eq!(
             State::from_text(&State::default().to_text()),
             State::default()
         );
+    }
+
+    #[test]
+    fn measures() {
+        let state = State::from_text("measures=duty,nonsense,vpp\n");
+        assert_eq!(state.measures, [Measure::Vpp, Measure::Duty]);
+        let state = State::from_text("measures=\n");
+        assert!(state.measures.is_empty());
     }
 
     #[test]
