@@ -811,30 +811,36 @@ impl HantekerApp {
 
             if scope {
                 ui.separator();
-                ui.add_enabled_ui(self.can_export(), |ui| {
-                    if ui
-                        .button("CSV")
-                        .on_hover_text(
-                            "Saves the samples on the screen: the time from the trigger \
-                             point and the volts of each channel. Ctrl+S",
-                        )
-                        .clicked()
-                    {
-                        self.export_csv(ui.ctx());
-                    }
-                    if ui
-                        .button("PNG")
-                        .on_hover_text("Saves a picture of the screen. Ctrl+P")
-                        .clicked()
-                    {
-                        self.export_png(ui.ctx());
-                    }
-                });
-            }
+                ui.selectable_value(&mut self.view, View::Time, "Time")
+                    .on_hover_text("Volts over time.");
+                ui.selectable_value(&mut self.view, View::Xy, "XY")
+                    .on_hover_text("Channel 2 over channel 1.");
+                ui.selectable_value(&mut self.view, View::Spectrum, "Spectrum")
+                    .on_hover_text("The levels of the frequencies in the capture.");
 
-            if self.mode == AcquireMode::Run {
-                ui.separator();
-                ui.label(format!("{:.1} captures/s", self.rate));
+                // What keeps, away from what captures: from the right, so
+                // in reverse.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_enabled_ui(self.can_export(), |ui| {
+                        if ui
+                            .button("PNG")
+                            .on_hover_text("Saves a picture of the screen. Ctrl+P")
+                            .clicked()
+                        {
+                            self.export_png(ui.ctx());
+                        }
+                        if ui
+                            .button("CSV")
+                            .on_hover_text(
+                                "Saves the samples on the screen: the time from the trigger \
+                                 point and the volts of each channel. Ctrl+S",
+                            )
+                            .clicked()
+                        {
+                            self.export_csv(ui.ctx());
+                        }
+                    });
+                });
             }
         });
     }
@@ -1013,19 +1019,26 @@ impl HantekerApp {
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| match (&self.error, &self.notice) {
-            (Some(message), _) => {
-                ui.colored_label(ERROR_COLOR, format!("Error: {}", message));
-                if ui.small_button("Dismiss").clicked() {
-                    self.error = None;
+        ui.horizontal(|ui| {
+            match (&self.error, &self.notice) {
+                (Some(message), _) => {
+                    ui.colored_label(ERROR_COLOR, format!("Error: {}", message));
+                    if ui.small_button("Dismiss").clicked() {
+                        self.error = None;
+                    }
+                }
+                (None, notice) => {
+                    self.state_hint(ui);
+                    if let Some(notice) = notice {
+                        ui.separator();
+                        ui.label(notice);
+                    }
                 }
             }
-            (None, notice) => {
-                self.state_hint(ui);
-                if let Some(notice) = notice {
-                    ui.separator();
-                    ui.label(notice);
-                }
+            if self.mode == AcquireMode::Run {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(format!("{:.1} captures/s", self.rate));
+                });
             }
         });
     }
@@ -1534,14 +1547,6 @@ impl HantekerApp {
     /// What is shown of the capture, and what is computed from it.
     fn analysis_row(&mut self, ui: &mut egui::Ui, peak: Option<String>) {
         ui.horizontal(|ui| {
-            ui.label("View");
-            ui.selectable_value(&mut self.view, View::Time, "Time");
-            ui.selectable_value(&mut self.view, View::Xy, "XY")
-                .on_hover_text("Channel 2 over channel 1.");
-            ui.selectable_value(&mut self.view, View::Spectrum, "Spectrum")
-                .on_hover_text("The levels of the frequencies in the capture.");
-            ui.separator();
-
             ui.label(RichText::new("Math").color(screen::MATH_COLOR));
             egui::ComboBox::from_id_salt("math")
                 .selected_text(self.math.label())
