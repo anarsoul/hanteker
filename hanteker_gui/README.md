@@ -72,6 +72,7 @@ There are keys for what is used most, as long as nothing is being typed in:
 | `←` `→` | Slower or faster time base |
 | `↑` `↓` | Smaller or larger scale of the channel the trigger is of |
 | `1` `2` | Channel on or off |
+| `T` | Trigger level at half of the signal |
 | `M` | The measurements, shown or not |
 | `H` | The histogram, shown or not |
 | `Ctrl+S` | Save as CSV |
@@ -100,6 +101,13 @@ the left, the trigger level on the right, the trigger point on top. A double
 click centres them. While the pointer is on one, or drags it, what it is at
 is told next to it: the position of a channel in divisions and in volts,
 the level of the trigger in the volts of its channel.
+
+`Level` of the trigger is in the volts of the channel the trigger is of,
+and can be typed in, as `1.5` or `500 mV`. The device has it as a place on
+the screen: it reaches as far as the screen does at the scale and the
+position of that channel, and moves along with them. `50 %`, or the key
+`T`, puts it halfway between the least and the most of that channel on the
+screen.
 
 Where a trace is beyond the top or the bottom of the screen there is an
 arrow of its colour at that edge: the trace is cut there, and its samples

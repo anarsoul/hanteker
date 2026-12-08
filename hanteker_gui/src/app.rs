@@ -22,8 +22,8 @@ use crate::screen::{
     self, CHANNEL_COLORS, Graph, GraphLine, MATH_CHANNEL, Marker, Over, ScreenInfo, Trace,
 };
 use crate::settings::{
-    Action, AwgSettings, H_DIVS, SAMPLES_PER_DIV, Settings, V_DIVS, capture_secs, probe_factor,
-    samples_per_div,
+    Action, AwgSettings, H_DIVS, SAMPLES_PER_DIV, Settings, UNITS_PER_DIV, V_DIVS, capture_secs,
+    probe_factor, samples_per_div,
 };
 use crate::state::State;
 
@@ -1137,6 +1137,9 @@ impl HantekerApp {
         if pressed(plain, egui::Key::ArrowDown) {
             self.step_scale(self.scale_channel(), -1);
         }
+        if pressed(plain, egui::Key::T) && self.can_trigger_at_half() {
+            self.trigger_at_half();
+        }
         for (key, channel) in [egui::Key::Num1, egui::Key::Num2].into_iter().zip(0..) {
             if pressed(plain, key) {
                 let enabled = &mut self.settings.channels[channel].enabled;
@@ -1292,6 +1295,25 @@ impl HantekerApp {
         if let Some(at) = scales.iter().position(|s| s == scale) {
             *scale = scales[stepped(scales.len(), at, -by)].clone();
         }
+    }
+
+    /// Puts the trigger level halfway between the least and the most of
+    /// the channel the trigger is of, as it is on the screen.
+    fn trigger_at_half(&mut self) {
+        let middle = self
+            .trace_of(self.settings.trigger_source)
+            .and_then(Trace::middle);
+        if let Some(middle) = middle {
+            let limit = V_DIVS / 2.0;
+            self.settings.trigger_level_div =
+                ((middle * UNITS_PER_DIV).round() / UNITS_PER_DIV).clamp(-limit, limit);
+        }
+    }
+
+    /// Whether there is a trigger level to put anywhere: not while the
+    /// device finds one, nor without a capture of its channel.
+    fn can_trigger_at_half(&self) -> bool {
+        !self.auto_setting && self.trace_of(self.settings.trigger_source).is_some()
     }
 
     /// The channel whose scale the keys and the wheel with Shift are of:
@@ -2105,7 +2127,7 @@ impl Drop for HantekerApp {
 
 /// The keys, as the help window tells them. Those of the scope alone do
 /// nothing with the multimeter or the generator.
-const KEYS: [(&str, &str); 11] = [
+const KEYS: [(&str, &str); 12] = [
     ("Space", "Run or Stop"),
     ("S", "Single"),
     ("A", "Auto"),
@@ -2115,6 +2137,7 @@ const KEYS: [(&str, &str); 11] = [
         "Smaller or larger scale of the channel the trigger is of",
     ),
     ("1 2", "Channel on or off"),
+    ("T", "Trigger level at half of the signal"),
     ("H", "Histogram on or off"),
     ("M", "Measurements shown or folded"),
     ("Ctrl+S", "Save as CSV"),

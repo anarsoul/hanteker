@@ -7,9 +7,9 @@ use hanteker_lib::device::cfg::{
 
 use crate::analysis::MathOp;
 use crate::device::CaptureRate;
-use crate::format::{format_scale, pretty_unit};
+use crate::format::{format_scale, format_volts, parse_volts, pretty_unit};
 use crate::screen::{self, CHANNEL_COLORS};
-use crate::settings::{H_DIVS, NUM_CHANNELS, V_DIVS};
+use crate::settings::{H_DIVS, NUM_CHANNELS, UNITS_PER_DIV, V_DIVS, probe_factor};
 
 use super::{
     HantekerApp, Link, VERSION, firmware_told, frequency_control, grid, info, section, stepper,
@@ -224,7 +224,14 @@ impl HantekerApp {
     }
 
     pub(super) fn trigger_controls(&mut self, ui: &mut egui::Ui) {
+        let can_half = self.can_trigger_at_half();
+        let mut half = false;
         let settings = &mut self.settings;
+        // The level is in divisions of the screen: in volts it is by the
+        // scale and the position of the channel the trigger is of.
+        let source = &settings.channels[settings.trigger_source - 1];
+        let per_div = source.scale.raw_value() * probe_factor(&source.probe);
+        let zero = source.offset_div;
         section(ui, "Trigger", None, |ui| {
             grid(ui, "trigger", |ui| {
                 ui.label("Source");
@@ -255,17 +262,38 @@ impl HantekerApp {
                 ui.end_row();
 
                 ui.label("Level");
-                ui.add(
-                    egui::Slider::new(
-                        &mut settings.trigger_level_div,
-                        -V_DIVS / 2.0..=V_DIVS / 2.0,
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().slider_width = 70.0;
+                    ui.add(
+                        egui::Slider::new(
+                            &mut settings.trigger_level_div,
+                            -V_DIVS / 2.0..=V_DIVS / 2.0,
+                        )
+                        .step_by(1.0 / UNITS_PER_DIV as f64)
+                        .custom_formatter(|div, _| format_volts((div as f32 - zero) * per_div))
+                        .custom_parser(|text| {
+                            parse_volts(text).map(|volts| zero as f64 + volts / per_div as f64)
+                        }),
                     )
-                    .step_by(0.04)
-                    .fixed_decimals(2)
-                    .suffix(" div"),
-                );
+                    .on_hover_text(
+                        "In the volts of the channel the trigger is of, as far as the screen \
+                         reaches at its scale and position: the device has it as a place on \
+                         the screen, and it moves along with the channel. Type it in, or \
+                         drag the marker at the right of the screen.",
+                    );
+                    half = ui
+                        .add_enabled(can_half, egui::Button::new("50 %"))
+                        .on_hover_text(
+                            "Halfway between the least and the most of the signal on the \
+                             screen. T",
+                        )
+                        .clicked();
+                });
                 ui.end_row();
             });
         });
+        if half {
+            self.trigger_at_half();
+        }
     }
 }

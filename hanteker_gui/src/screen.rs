@@ -155,6 +155,15 @@ impl Trace {
         self.placed(&self.divs, self.per_div)
     }
 
+    /// Halfway between the least and the most of the samples on the
+    /// screen: where a trigger level is passed by all there is of the
+    /// signal.
+    pub fn middle(&self) -> Option<f32> {
+        let least = self.divs.iter().copied().reduce(f32::min)?;
+        let most = self.divs.iter().copied().reduce(f32::max)?;
+        Some((least + most) / 2.0)
+    }
+
     /// The line that is drawn for the trace: with `smooth` the curve
     /// through the samples if there is one, straight from sample to sample
     /// otherwise.

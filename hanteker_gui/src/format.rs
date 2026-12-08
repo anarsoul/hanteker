@@ -87,6 +87,22 @@ pub fn format_si(value: f64, unit: &str) -> String {
     format!("{:.*} {}{}", decimals, scaled, prefix, unit)
 }
 
+/// What is typed for volts: `0.5`, `500 mV`, `500m`, `-1.2 V`, `2 kV`. A
+/// number alone is volts.
+pub fn parse_volts(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let text = text.strip_suffix(['V', 'v']).unwrap_or(text).trim_end();
+    let (number, factor) = if let Some(number) = text.strip_suffix('m') {
+        (number, 1e-3)
+    } else if let Some(number) = text.strip_suffix(['k', 'K']) {
+        (number, 1e3)
+    } else {
+        (text, 1.0)
+    };
+    let volts = number.trim().parse::<f64>().ok()? * factor;
+    volts.is_finite().then_some(volts)
+}
+
 /// A value of the math trace: volts, or volts squared.
 pub fn format_math(value: f32, unit: &str) -> String {
     if unit == "V" {
@@ -106,6 +122,22 @@ pub fn format_math(value: f32, unit: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volts_typed() {
+        assert_eq!(parse_volts("0.5"), Some(0.5));
+        assert_eq!(parse_volts(" 500 mV "), Some(0.5));
+        assert_eq!(parse_volts("500m"), Some(0.5));
+        assert_eq!(parse_volts("-1.2 V"), Some(-1.2));
+        assert_eq!(parse_volts("2 kV"), Some(2000.0));
+        assert_eq!(parse_volts("3v"), Some(3.0));
+        assert_eq!(parse_volts("volts"), None);
+        assert_eq!(parse_volts("inf"), None);
+        assert_eq!(parse_volts(""), None);
+        // What is told is taken back as it was.
+        assert_eq!(parse_volts(&format_volts(3.04)), Some(3.04));
+        assert_eq!(parse_volts(&format_volts(-0.12)), Some(-0.12));
+    }
 
     #[test]
     fn scales_with_probes() {
