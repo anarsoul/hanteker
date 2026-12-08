@@ -17,9 +17,7 @@ use crate::export::{self, Saved};
 use crate::format::{format_math, format_scale, format_si, format_volts, format_wait, pretty_unit};
 use crate::measure::{self, Measure};
 use crate::retain::{self, Retain, Retained};
-use crate::screen::{
-    self, CHANNEL_COLORS, Graph, GraphLine, MATH_CHANNEL, Marker, ScreenInfo, Trace,
-};
+use crate::screen::{self, CHANNEL_COLORS, Graph, GraphLine, Marker, ScreenInfo, Trace};
 use crate::settings::{
     Action, AwgSettings, H_DIVS, SAMPLES_PER_DIV, Settings, V_DIVS, capture_secs, probe_factor,
     samples_per_div,
@@ -32,7 +30,8 @@ mod dmm;
 mod readout;
 mod spectrum;
 
-use spectrum::{SPECTRUM_CAPTURES, SpectrumOf, spectrum_captures_label};
+pub use spectrum::SPECTRUM_DB_PER_DIV;
+use spectrum::SpectrumOf;
 
 const OK_COLOR: Color32 = Color32::from_rgb(0x4c, 0xc3, 0x6a);
 const WARN_COLOR: Color32 = Color32::from_rgb(0xe0, 0xa0, 0x30);
@@ -264,6 +263,15 @@ pub struct HantekerApp {
     /// Of how many captures the spectrum shown is the mean: 1 for the last
     /// one alone.
     spectrum_captures: usize,
+    /// How many dB a division of the spectrum is.
+    spectrum_db_per_div: f32,
+    /// The level at the top of the spectrum, if it was put there: else it
+    /// is found.
+    spectrum_ref: Option<f32>,
+    /// The level at the top as it was drawn last, and as it was when the
+    /// levels began to be dragged.
+    spectrum_top: f32,
+    spectrum_drag_from: Option<f32>,
     spectrum_average: SpectrumAverage,
     /// The capture the last spectrum in the mean is of, by `captures`, and
     /// what it was made of: the channel, its volts to the division, and the
@@ -389,6 +397,10 @@ impl HantekerApp {
             math: MathOp::Off,
             spectrum_of: 1,
             spectrum_captures: 1,
+            spectrum_db_per_div: state.spectrum_db_per_div,
+            spectrum_ref: state.spectrum_ref,
+            spectrum_top: 0.0,
+            spectrum_drag_from: None,
             spectrum_average: SpectrumAverage::default(),
             spectrum_averaged: None,
             spectrum_single: None,
@@ -952,6 +964,8 @@ impl HantekerApp {
             retain_graded: self.retain_graded,
             measures: self.measures.clone(),
             measures_on: self.measures_on,
+            spectrum_db_per_div: self.spectrum_db_per_div,
+            spectrum_ref: self.spectrum_ref,
         }
     }
 
@@ -1249,11 +1263,10 @@ impl HantekerApp {
         size.y = (size.y - readout_height).max(100.0);
 
         self.screen_rect = Some(egui::Rect::from_min_size(ui.cursor().min, size));
-        let mut peak = None;
         match self.view {
             View::Xy => self.xy_view(ui, size, &state, state_color),
             View::Spectrum => {
-                peak = self.spectrum_view(ui, size, math.as_ref(), &state, state_color);
+                self.spectrum_view(ui, size, math.as_ref(), &state, state_color);
             }
             View::Time => {
                 let action = screen::show(
@@ -1311,7 +1324,7 @@ impl HantekerApp {
 
         self.measure(ui.ctx(), math.as_ref());
         self.readout(ui, math.as_ref(), &table);
-        self.shown_row(ui, peak);
+        self.shown_row(ui);
         if self.view != View::Xy {
             self.cursor_readout(ui);
         }
@@ -1558,6 +1571,7 @@ impl HantekerApp {
                 axes: true,
                 lines: &lines,
                 mark: None,
+                mark_label: None,
                 x_labels: &[],
                 y_labels: &[],
                 message: lines
@@ -1566,13 +1580,14 @@ impl HantekerApp {
                 caption: &caption,
                 state,
                 state_color,
+                levels_movable: false,
             },
         );
     }
 
     /// The row below the measurements: how the capture is shown, what
     /// there is to choose for the view.
-    fn shown_row(&mut self, ui: &mut egui::Ui, peak: Option<String>) {
+    fn shown_row(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.measures_on, "")
                 .on_hover_text("Shows the measurements, or leaves their room to the screen. M");
@@ -1580,7 +1595,7 @@ impl HantekerApp {
             ui.separator();
 
             if self.view == View::Spectrum {
-                self.spectrum_choices(ui, peak);
+                self.spectrum_choices(ui);
                 return;
             }
 
@@ -1633,39 +1648,6 @@ impl HantekerApp {
                 }
             }
         });
-    }
-
-    /// What there is to choose for the spectrum, and its peak.
-    fn spectrum_choices(&mut self, ui: &mut egui::Ui, peak: Option<String>) {
-        ui.label("Of");
-        ui.selectable_value(&mut self.spectrum_of, 1, "CH1");
-        ui.selectable_value(&mut self.spectrum_of, 2, "CH2");
-        if self.math != MathOp::Off {
-            ui.selectable_value(&mut self.spectrum_of, MATH_CHANNEL, "Math");
-        }
-        ui.separator();
-        ui.label("Average");
-        egui::ComboBox::from_id_salt("spectrum_captures")
-            .selected_text(spectrum_captures_label(self.spectrum_captures))
-            .show_ui(ui, |ui| {
-                for captures in SPECTRUM_CAPTURES {
-                    ui.selectable_value(
-                        &mut self.spectrum_captures,
-                        captures,
-                        spectrum_captures_label(captures),
-                    );
-                }
-            })
-            .response
-            .on_hover_text(
-                "Shows the mean of the spectra of the last captures. What is in one \
-                 capture and not in the next evens out: noise, and the harmonics an \
-                 edge makes that falls between two samples.",
-            );
-        if let Some(peak) = peak {
-            ui.separator();
-            ui.label(peak);
-        }
     }
 
     fn cursor_readout(&mut self, ui: &mut egui::Ui) {

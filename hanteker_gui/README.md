@@ -76,8 +76,9 @@ There are keys for what is used most, as long as nothing is being typed in:
 | `Ctrl+P` | Save as PNG |
 
 The size of the window, the cursors, the capture rate, `Retain` with
-`Graded`, what `Measure` has chosen and whether it is shown, and the folder
-of the last file saved are remembered for the next start, in
+`Graded`, what `Measure` has chosen and whether it is shown, the scale and
+the top of the spectrum, and the folder of the last file saved are
+remembered for the next start, in
 `hanteker/gui.conf` where the settings of programs are kept: `~/.config` on
 Linux.
 
@@ -212,16 +213,24 @@ drag where needed. Times are read from the trigger point, voltages in the
 scale of each channel.
 
 `Time`, `XY` and `Spectrum` in the toolbar choose what the screen shows of
-a capture. `Time` is volts over time. `XY` is channel 2 over channel 1. `Spectrum` is the levels of the
-frequencies in the capture of one trace, up to half the sample rate, in dB
-of one volt RMS: it is made of all 1200 samples of the capture with a Hann
-window, and the highest peak is marked and told below, the latter as the
-measurements are: three times a second, as a mean. `Average` shows the
-mean of the spectra of the last 4, 16 or 64 captures in place of that of
-the last one: noise evens out, and so do the harmonics that are in one
-capture and not in the next, as those a square wave gets when its edges
-fall between two samples. The mean starts anew when it is of something
-else. The markers and the cursors are those of `Time` alone.
+a capture. `Time` is volts over time. `XY` is channel 2 over channel 1.
+`Spectrum` is the levels of the frequencies in the capture of one trace, up
+to half the sample rate, in dB of one volt RMS: it is made of all 1200
+samples of the capture with a Hann window, and the highest peak is marked
+and told in the corner of the graph, the latter as the measurements are:
+three times a second, as a mean. `Average` shows the mean of the spectra of
+the last 4, 16 or 64 captures in place of that of the last one: noise evens
+out, and so do the harmonics that are in one capture and not in the next,
+as those a square wave gets when its edges fall between two samples. The
+mean starts anew when it is of something else. The markers and the cursors
+are those of `Time` alone.
+
+`Scale` is how many dB a division is: 5, 10 or 20. Less would show nothing,
+a capture being of eight bits: from its largest sine down to one step of
+them is 48 dB. `Top` is the level at the top of the graph. With `Auto` the
+largest sine the screen takes is just below it; without, it is the level
+typed in, or dragged: the levels on the left of the graph can be dragged up
+and down, and a double click there is `Auto` again.
 
 ![The spectrum of the PDM stream at 2 µs per division, the mean of 16 captures, its peak marked](screenshots/spectrum.png)
 

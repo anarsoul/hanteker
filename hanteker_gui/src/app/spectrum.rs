@@ -19,6 +19,11 @@ pub(super) type SpectrumOf = (usize, u32, MathOp);
 /// Of how many captures the spectrum can be the mean.
 pub(super) const SPECTRUM_CAPTURES: [usize; 4] = [1, 4, 16, 64];
 
+/// The scales of the spectrum, in dB to the division. Finer would show
+/// nothing: a capture is of eight bits, 48 dB from its largest sine to a
+/// step.
+pub const SPECTRUM_DB_PER_DIV: [f32; 3] = [5.0, 10.0, 20.0];
+
 pub(super) fn spectrum_captures_label(captures: usize) -> String {
     match captures {
         0 | 1 => "Off".to_owned(),
@@ -27,8 +32,7 @@ pub(super) fn spectrum_captures_label(captures: usize) -> String {
 }
 
 impl HantekerApp {
-    /// The spectrum of one of the traces. Returns what to tell of its
-    /// highest peak.
+    /// The spectrum of one of the traces, and its highest peak.
     pub(super) fn spectrum_view(
         &mut self,
         ui: &mut egui::Ui,
@@ -36,8 +40,8 @@ impl HantekerApp {
         math: Option<&Math>,
         state: &str,
         state_color: Color32,
-    ) -> Option<String> {
-        const DB_PER_DIV: f32 = 10.0;
+    ) {
+        let db_per_div = self.spectrum_db_per_div;
 
         // Out of `self` while `source` has the traces of it.
         let mut average = std::mem::take(&mut self.spectrum_average);
@@ -107,6 +111,7 @@ impl HantekerApp {
         let mut caption = "Spectrum".to_owned();
         // The unit of the levels, what the spectrum is of and its peak.
         let mut peak = None;
+        let mut drawn_top = None;
         if let (Some((trace, per_div, unit)), Some(spectrum)) = (source, &spectrum) {
             let name = if trace.channel == MATH_CHANNEL {
                 "Math".to_owned()
@@ -118,11 +123,14 @@ impl HantekerApp {
             // The largest sine the screen takes, four divisions of
             // amplitude, is to stay below the top.
             let full = 20.0 * (V_DIVS / 2.0 * per_div * std::f32::consts::FRAC_1_SQRT_2).log10();
-            let top = (full / DB_PER_DIV).ceil() * DB_PER_DIV;
-            let bottom = top - V_DIVS * DB_PER_DIV;
+            let top = self
+                .spectrum_ref
+                .unwrap_or((full / db_per_div).ceil() * db_per_div);
+            drawn_top = Some(top);
+            let bottom = top - V_DIVS * db_per_div;
             let span = spectrum.step * (spectrum.db.len() - 1) as f64;
             let x_of = |frequency: f64| (frequency / span) as f32 * H_DIVS;
-            let y_of = |level: f32| (level - bottom) / DB_PER_DIV;
+            let y_of = |level: f32| (level - bottom) / db_per_div;
 
             lines.push(GraphLine {
                 color: self.live(screen::color_of(trace.channel)),
@@ -143,13 +151,13 @@ impl HantekerApp {
                 x_labels.push((div as f32, label));
             }
             for div in 0..=V_DIVS as usize {
-                let level = bottom + div as f32 * DB_PER_DIV;
+                let level = bottom + div as f32 * db_per_div;
                 y_labels.push((div as f32, format!("{:.0}", level)));
             }
             caption = format!(
                 "Spectrum of {}    {} dB/div, in {}    {}",
                 name,
-                DB_PER_DIV,
+                db_per_div,
                 db,
                 format_si(
                     spectrum.step * spectrum.db.len().saturating_sub(1) as f64 * 2.0,
@@ -169,6 +177,9 @@ impl HantekerApp {
             peak = Some((db, made_of, spectrum.peak));
         }
 
+        if let Some(top) = drawn_top {
+            self.spectrum_top = top;
+        }
         self.spectrum_average = average;
         self.spectrum_averaged = averaged;
         self.spectrum_single = single;
@@ -210,7 +221,7 @@ impl HantekerApp {
                 ))
             });
 
-        screen::show_graph(
+        let action = screen::show_graph(
             ui,
             size,
             &Graph {
@@ -220,14 +231,87 @@ impl HantekerApp {
                 axes: false,
                 lines: &lines,
                 mark,
+                mark_label: told.as_deref(),
                 x_labels: &x_labels,
                 y_labels: &y_labels,
                 message: lines.is_empty().then_some("No data captured yet."),
                 caption: &caption,
                 state,
                 state_color,
+                levels_movable: !lines.is_empty(),
             },
         );
-        told
+        // The levels are dragged in steps of a division, from where they
+        // were when that began; a double click has them fit the trace.
+        match action.levels {
+            Some(Some(divs)) => {
+                let from = *self.spectrum_drag_from.get_or_insert(self.spectrum_top);
+                self.spectrum_ref = Some(from - divs.round() * db_per_div);
+            }
+            Some(None) => {
+                self.spectrum_ref = None;
+                self.spectrum_drag_from = None;
+            }
+            None => self.spectrum_drag_from = None,
+        }
+    }
+
+    /// What there is to choose for the spectrum.
+    pub(super) fn spectrum_choices(&mut self, ui: &mut egui::Ui) {
+        ui.label("Of");
+        ui.selectable_value(&mut self.spectrum_of, 1, "CH1");
+        ui.selectable_value(&mut self.spectrum_of, 2, "CH2");
+        if self.math != MathOp::Off {
+            ui.selectable_value(&mut self.spectrum_of, MATH_CHANNEL, "Math");
+        }
+        ui.separator();
+        ui.label("Average");
+        egui::ComboBox::from_id_salt("spectrum_captures")
+            .selected_text(spectrum_captures_label(self.spectrum_captures))
+            .show_ui(ui, |ui| {
+                for captures in SPECTRUM_CAPTURES {
+                    ui.selectable_value(
+                        &mut self.spectrum_captures,
+                        captures,
+                        spectrum_captures_label(captures),
+                    );
+                }
+            })
+            .response
+            .on_hover_text(
+                "Shows the mean of the spectra of the last captures. What is in one \
+                 capture and not in the next evens out: noise, and the harmonics an \
+                 edge makes that falls between two samples.",
+            );
+        ui.separator();
+        ui.label("Scale");
+        egui::ComboBox::from_id_salt("spectrum_db_per_div")
+            .width(64.0)
+            .selected_text(format!("{} dB/div", self.spectrum_db_per_div))
+            .show_ui(ui, |ui| {
+                for db in SPECTRUM_DB_PER_DIV {
+                    ui.selectable_value(&mut self.spectrum_db_per_div, db, format!("{db} dB/div"));
+                }
+            });
+        ui.separator();
+        let hint = "The level at the top of the graph. Auto has the largest sine the \
+                    screen takes below it. Drag the levels on the left of the graph to \
+                    move them; a double click there is Auto.";
+        ui.label("Top").on_hover_text(hint);
+        let mut auto = self.spectrum_ref.is_none();
+        if ui.checkbox(&mut auto, "Auto").on_hover_text(hint).changed() {
+            self.spectrum_ref = (!auto).then_some(self.spectrum_top);
+        }
+        if let Some(top) = &mut self.spectrum_ref {
+            let step = self.spectrum_db_per_div as f64;
+            ui.add(
+                egui::DragValue::new(top)
+                    .speed(step / 4.0)
+                    .range(-200.0..=100.0)
+                    .custom_formatter(|value, _| format!("{value:.0}"))
+                    .custom_parser(|text| text.trim().parse().ok()),
+            )
+            .on_hover_text(hint);
+        }
     }
 }
