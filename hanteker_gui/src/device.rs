@@ -13,6 +13,7 @@ use hanteker_lib::models::hantek2xx2::{
     AwgReadback, DmmReading, FirmwarePatch, Hantek2xx2, Hantek2xx2Error, RawScopeSettings,
     RestartTiming, model_name,
 };
+use hanteker_lib::models::{VirtualSignal, VirtualWaveform};
 use log::{debug, warn};
 
 use crate::settings::Action;
@@ -201,7 +202,13 @@ pub struct TestSignal {
 pub enum Command {
     /// Leave the device in order and end.
     Quit,
-    Connect,
+    /// To the device on the USB, or to the one made in the program.
+    Connect {
+        virtual_device: bool,
+    },
+    /// What a channel of the virtual device gets, the first being 0:
+    /// kept for it also while there is none.
+    Signal(usize, VirtualSignal),
     Disconnect,
     Apply(Vec<Action>),
     Acquire(Acquire),
@@ -416,6 +423,9 @@ struct Worker {
     dmm: bool,
     /// The last multimeter read failed: say so once, not five times a second.
     dmm_failing: bool,
+    /// What the channels of the virtual device get, whether it is there or
+    /// not.
+    signals: [VirtualSignal; 2],
 }
 
 impl Drop for Worker {
@@ -445,6 +455,20 @@ pub fn failed() -> String {
          again.{log}"
     )
 }
+
+/// What the channels of the virtual device get until they are told
+/// otherwise.
+pub fn default_signals() -> [VirtualSignal; 2] {
+    [VirtualSignal::default_of(1), VirtualSignal::default_of(2)]
+}
+
+/// The shapes a signal of the virtual device can have, with their names.
+pub const WAVEFORMS: [(VirtualWaveform, &str); 4] = [
+    (VirtualWaveform::Off, "Off"),
+    (VirtualWaveform::Sine, "Sine"),
+    (VirtualWaveform::Square, "Square"),
+    (VirtualWaveform::Generator, "Generator"),
+];
 
 /// The name of the worker's thread: [`crate::report`] knows its panics by
 /// it.
@@ -483,6 +507,7 @@ impl Worker {
             fast: false,
             dmm: false,
             dmm_failing: false,
+            signals: default_signals(),
         }
     }
 
@@ -567,9 +592,21 @@ impl Worker {
         match command {
             // Ends the thread before it gets here.
             Command::Quit => {}
-            Command::Connect => {
+            Command::Signal(channel, signal) => {
+                let Some(kept) = self.signals.get_mut(channel) else {
+                    return;
+                };
+                *kept = signal;
+                if let Some(device) = self.device.as_mut()
+                    && device.is_virtual()
+                    && let Err(error) = device.set_virtual_signal(channel + 1, signal)
+                {
+                    self.fail(error);
+                }
+            }
+            Command::Connect { virtual_device } => {
                 self.disconnect();
-                match self.connect() {
+                match self.connect(virtual_device) {
                     Ok((info, settings)) => {
                         self.emit(Event::Connected(info, settings, self.has_generator));
                         self.emit(Event::Firmware(self.patch));
@@ -699,8 +736,21 @@ impl Worker {
         restored.and(timing)
     }
 
-    fn connect(&mut self) -> Result<(String, Option<RawScopeSettings>), String> {
-        let mut device = Hantek2xx2::open(USB_TIMEOUT).map_err(|e| e.to_string())?;
+    fn connect(
+        &mut self,
+        virtual_device: bool,
+    ) -> Result<(String, Option<RawScopeSettings>), String> {
+        let mut device = if virtual_device {
+            let mut device = Hantek2xx2::open_virtual(USB_TIMEOUT);
+            for (channel, signal) in self.signals.into_iter().enumerate() {
+                device
+                    .set_virtual_signal(channel + 1, signal)
+                    .map_err(|e| e.to_string())?;
+            }
+            device
+        } else {
+            Hantek2xx2::open(USB_TIMEOUT).map_err(|e| e.to_string())?
+        };
 
         let usb_info = device.device_info();
         let info = format!(
@@ -767,7 +817,8 @@ impl Worker {
                     debug!("can not read the serial number: {}", error);
                     None
                 });
-                format!("Hantek {}", model_name(has_generator, serial.as_deref()))
+                let maker = if virtual_device { "Virtual" } else { "Hantek" };
+                format!("{maker} {}", model_name(has_generator, serial.as_deref()))
             }
             None => info,
         };
@@ -1065,5 +1116,136 @@ mod tests {
         // Noise of one step around a flat line.
         let noise: Vec<u8> = (0..1200).map(|i| 130 + (i % 2) as u8).collect();
         assert!(!half_empty(&noise));
+    }
+
+    /// A worker connected to the virtual device, and what it sent of that.
+    fn virtual_scope() -> (DeviceHandle, Vec<Event>) {
+        let handle = DeviceHandle::spawn(egui::Context::default());
+        handle.send(Command::Rate(CaptureRate::Fastest));
+        handle.send(Command::Connect {
+            virtual_device: true,
+        });
+        let events = events_until(&handle, |event| matches!(event, Event::Firmware(_)));
+        (handle, events)
+    }
+
+    /// The events of the worker up to the first that is `last`.
+    fn events_until(handle: &DeviceHandle, last: impl Fn(&Event) -> bool) -> Vec<Event> {
+        let since = Instant::now();
+        let mut events = Vec::new();
+        while since.elapsed() < Duration::from_secs(5) {
+            for event in handle.poll() {
+                let done = last(&event);
+                events.push(event);
+                if done {
+                    return events;
+                }
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        panic!("the worker did not send what was waited for");
+    }
+
+    fn acquire(mode: AcquireMode) -> Command {
+        Command::Acquire(Acquire {
+            mode,
+            channels: vec![1],
+            samples: 1200,
+        })
+    }
+
+    #[test]
+    fn connects_to_the_virtual_device() {
+        let (_handle, events) = virtual_scope();
+        let Event::Connected(name, Some(settings), Some(true)) = &events[0] else {
+            panic!("not connected");
+        };
+        assert_eq!(name, "Virtual 2D72");
+        assert!(settings.running && settings.channels[0].enabled);
+        assert!(matches!(events[1], Event::Firmware(Some(patch)) if patch.capture_in_one));
+    }
+
+    #[test]
+    fn captures_while_it_runs() {
+        let (handle, _) = virtual_scope();
+        handle.send(acquire(AcquireMode::Run));
+        for _ in 0..3 {
+            let events = events_until(&handle, |event| matches!(event, Event::Capture(_)));
+            let Some(Event::Capture(capture)) = events.last() else {
+                unreachable!();
+            };
+            assert_eq!(
+                (capture.channels.as_slice(), capture.data.len()),
+                (&[1][..], 1200)
+            );
+            // The sine of channel 1, of two divisions.
+            let highest = capture.data.iter().max().unwrap();
+            assert!(highest.abs_diff(155) <= 3, "{highest}");
+        }
+        handle.send(acquire(AcquireMode::Stop));
+        // What is changed is read back, and takes effect on the captures.
+        let applied = handle.applies() + 1;
+        handle.send(Command::Apply(vec![Box::new(|device| {
+            device.set_channel_scale(1, hanteker_lib::device::cfg::Scale::v2)
+        })]));
+        let events = events_until(
+            &handle,
+            |event| matches!(event, Event::Settings(_, at) if *at == applied),
+        );
+        let Some(Event::Settings(settings, _)) = events.last() else {
+            unreachable!();
+        };
+        assert_eq!(settings.channels[0].scale, 7);
+        assert!(settings.running);
+    }
+
+    #[test]
+    fn single_capture_stops() {
+        let (handle, _) = virtual_scope();
+        handle.send(Command::Signal(
+            0,
+            VirtualSignal {
+                waveform: VirtualWaveform::Off,
+                ..VirtualSignal::default_of(1)
+            },
+        ));
+        handle.send(acquire(AcquireMode::Single));
+        let events = events_until(&handle, |event| matches!(event, Event::AcquireStopped));
+        let captures: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Capture(capture) => Some(capture),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(captures.len(), 1);
+        // Nothing on the channel but noise.
+        assert!(captures[0].data.iter().all(|it| it.abs_diff(130) <= 3));
+        // The scope is left stopped after the one capture.
+        handle.send(Command::Sync);
+        let events = events_until(&handle, |event| matches!(event, Event::Settings(..)));
+        let Some(Event::Settings(settings, _)) = events.last() else {
+            unreachable!();
+        };
+        assert!(!settings.running);
+    }
+
+    #[test]
+    fn reads_the_multimeter() {
+        let (handle, _) = virtual_scope();
+        handle.send(Command::Apply(vec![Box::new(|device| {
+            device.set_device_function(DeviceFunction::DMM)
+        })]));
+        handle.send(Command::Dmm(true));
+        let events = events_until(&handle, |event| matches!(event, Event::Dmm(_)));
+        let Some(Event::Dmm(reading)) = events.last() else {
+            unreachable!();
+        };
+        assert_eq!(reading.to_string(), "3.300 V DC");
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::Function(DeviceFunction::DMM, _)))
+        );
     }
 }

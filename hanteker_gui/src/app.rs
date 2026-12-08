@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, RichText};
 use hanteker_lib::device::cfg::{DeviceFunction, DmmMode, Scale, TimeScale, TriggerMode};
+use hanteker_lib::models::VirtualSignal;
 use hanteker_lib::models::hantek2xx2::{
     BANDWIDTH_LIMITED_HZ, DmmReading, FirmwarePatch, model_bandwidth_hz,
 };
@@ -12,6 +13,7 @@ use hanteker_lib::models::hantek2xx2::{
 use crate::analysis::{self, Math, MathOp, Spectrum, SpectrumAverage, Volts, Window};
 use crate::device::{
     Acquire, AcquireMode, Applied, CaptureRate, Command, DeviceHandle, Event, TestSignal,
+    default_signals,
 };
 use crate::export::{self, Saved};
 use crate::format::{format_math, format_scale, format_si, format_volts, format_wait, pretty_unit};
@@ -22,8 +24,8 @@ use crate::screen::{
     self, CHANNEL_COLORS, Graph, GraphLine, MATH_CHANNEL, Marker, Over, ScreenInfo, Trace,
 };
 use crate::settings::{
-    Action, AwgSettings, H_DIVS, SAMPLES_PER_DIV, Settings, UNITS_PER_DIV, V_DIVS, capture_secs,
-    probe_factor, samples_per_div,
+    Action, AwgSettings, H_DIVS, NUM_CHANNELS, SAMPLES_PER_DIV, Settings, UNITS_PER_DIV, V_DIVS,
+    capture_secs, probe_factor, samples_per_div,
 };
 use crate::state::State;
 
@@ -338,6 +340,12 @@ pub struct HantekerApp {
 
     /// Functions the connected device turned out not to have.
     unavailable: Vec<DeviceFunction>,
+    /// Whether the device that is connected, or being connected to, is the
+    /// one made in the program.
+    virtual_device: bool,
+    /// What its channels get, and what the worker was told of that.
+    signals: [VirtualSignal; 2],
+    sent_signals: [VirtualSignal; 2],
 
     rate_since: Instant,
     rate_count: u32,
@@ -345,7 +353,12 @@ pub struct HantekerApp {
 }
 
 impl HantekerApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, state: State, start: Start) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        state: State,
+        start: Start,
+        virtual_device: bool,
+    ) -> Self {
         // For a fault of drawing: what draws, and with which driver.
         if let Some(render) = &cc.wgpu_render_state {
             let adapter = render.adapter.get_info();
@@ -469,12 +482,15 @@ impl HantekerApp {
             dmm_reading: None,
             dmm_stats: DmmStats::default(),
             unavailable: Vec::new(),
+            virtual_device,
+            signals: default_signals(),
+            sent_signals: default_signals(),
             rate_since: Instant::now(),
             rate_count: 0,
             rate: 0.0,
         };
         if start >= Start::Connect {
-            app.connect();
+            app.connect(virtual_device);
         }
         // The worker starts once there is a device.
         if start == Start::Run {
@@ -487,7 +503,25 @@ impl HantekerApp {
         matches!(self.link, Link::Connected(_))
     }
 
-    fn connect(&mut self) {
+    /// Whether the virtual device is the one connected.
+    fn virtual_connected(&self) -> bool {
+        self.connected() && self.virtual_device
+    }
+
+    /// Tells the worker what the channels of the virtual device get, where
+    /// that was changed.
+    fn send_signals(&mut self) {
+        for channel in 0..NUM_CHANNELS {
+            if self.signals[channel] != self.sent_signals[channel] {
+                self.sent_signals[channel] = self.signals[channel];
+                self.device
+                    .send(Command::Signal(channel, self.signals[channel]));
+            }
+        }
+    }
+
+    fn connect(&mut self, virtual_device: bool) {
+        self.virtual_device = virtual_device;
         // Nothing would answer, and the window would wait for good.
         if self.device.gone() {
             self.error = Some(crate::device::failed());
@@ -497,7 +531,7 @@ impl HantekerApp {
         self.link = Link::Connecting;
         self.sent_acquire = None;
         self.sent_dmm_read = None;
-        self.device.send(Command::Connect);
+        self.device.send(Command::Connect { virtual_device });
     }
 
     fn disconnect(&mut self) {
@@ -801,7 +835,18 @@ impl HantekerApp {
             match &self.link {
                 Link::Disconnected => {
                     if ui.button("Connect").clicked() {
-                        self.connect();
+                        self.connect(false);
+                    }
+                    if ui
+                        .button("Virtual")
+                        .on_hover_text(
+                            "Connects to a device made in the program, a 2D72 that has \
+                             signals made in it on its channels: for trying the program \
+                             without a device.",
+                        )
+                        .clicked()
+                    {
+                        self.connect(true);
                     }
                     ui.colored_label(IDLE_COLOR, "Not connected");
                 }
@@ -2220,6 +2265,7 @@ impl eframe::App for HantekerApp {
         });
 
         self.sync();
+        self.send_signals();
     }
 }
 

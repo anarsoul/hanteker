@@ -6,7 +6,15 @@ Linux, Mac and Windows. Built with [egui](https://github.com/emilk/egui).
     cargo run --release -p hanteker_gui
 
 `--connect` connects to the device at the start, `--run` connects and
-captures. `--version` tells the version of the program, which is in the
+captures. With `--virtual` it is the virtual device that is connected to,
+as with the `Virtual` button next to `Connect`: a 2D72 made in the program,
+for trying it without a device. It has a sine on channel 1 and what its
+generator puts out on channel 2, and `Signals` at the end of the controls
+gives each channel a sine, a square, the generator or nothing, with a
+frequency, an amplitude and an offset, in volts at a probe that is what
+the channel is set to. Its captures come as late as those of the device
+do, its multimeter shows a steady value in every mode, and `Auto` finds
+its signals. `--version` tells the version of the program, which is in the
 title of the window too.
 
 ![The scope: a PDM stream with the traces of past captures retained, measurements and cursors](screenshots/time.png)
