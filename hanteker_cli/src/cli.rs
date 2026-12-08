@@ -175,6 +175,7 @@ pub(crate) struct AwgCli {
     #[arg(long)]
     pub(crate) frequency: Option<u32>,
 
+    /// In volts, of the peak: 1 goes from -1 V to 1 V
     #[arg(short, long)]
     pub(crate) amplitude: Option<f32>,
 

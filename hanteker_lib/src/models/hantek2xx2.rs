@@ -1906,6 +1906,8 @@ impl Hantek2xx2 {
             .map(|_| ())
     }
 
+    /// In volts, of the peak: with 1 V the output goes from -1 V to 1 V, as
+    /// was measured on a 2D42.
     pub fn set_awg_amplitude(&mut self, amplitude: f32) -> Result<(), Hantek2xx2Error> {
         check_level("amplitude", amplitude)?;
         let (raw, sign) = awg_level_value(amplitude);

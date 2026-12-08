@@ -3,7 +3,7 @@
 The Hantek 2xx2 has a DFU bootloader, so its firmware can be read and written
 over USB with [dfu-util](https://dfu-util.sourceforge.net/), without opening
 the device. Done on a 2C72 with dfu-util 0.11 on Linux; `firmware/flash.py`
-on a Mac as well.
+on a Mac as well, there on a 2D42 too.
 
 ## What is in the flash
 

@@ -6,7 +6,9 @@ it from sending captures that are all 255 and makes the read of the whole
 sample memory work. What it is built on was read
 out of the firmware, and is written down here.
 
-Tried on one device, a 2C72, with `try.py` and a square wave on channel 1.
+A user built it on a Mac and runs it on a 2D42, generator and all. What
+follows was tried on one device, a 2C72, with `try.py` and a square wave on
+channel 1.
 Captures in a second, read one after the other in remote control, with the
 relay pulsed for the channel that is on only:
 
@@ -85,8 +87,8 @@ That the blank part is nobody's was checked three ways:
 The bootloader writes where the program on the computer tells it to. It does
 not count here.
 
-The patch takes the first blank page, `0x08041800` to `0x08042000`, and uses
-1727 bytes of it.
+The patch takes the first blank page, `0x08041800` to `0x08042000`, 2048
+bytes, and uses 1727 of them as GCC 16.2 compiles it, 1751 with GCC 14.2.
 
 ### The RAM
 

@@ -55,9 +55,9 @@ device its old driver back, uninstall it in the Device Manager with "delete
 the driver software for this device" ticked, and plug it in again.
 
 ### Tested
-With a Hantek 2C72, on Linux, Mac and Windows. The other models answer as
-the same USB device and should work as well; the generator, which the 2C72
-does not have, is the least tried part.
+With a Hantek 2C72, on Linux, Mac and Windows, and by a user with a 2D42 on
+a Mac, the patched firmware and the generator with it. The other models
+answer as the same USB device and should work as well.
 
 ### Disclaimer
 I take no responsibility if this app breaks your oscilloscope! use at your own risk.
