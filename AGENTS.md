@@ -60,6 +60,9 @@ A cargo workspace of three crates, edition 2024, all of the same version.
 - `measure.rs`: measurements from the samples. `analysis.rs`: math trace and
   spectrum. `export.rs`: CSV and PNG. `state.rs`: what is remembered between
   runs, in `hanteker/gui.conf` of the user's configuration folder.
+- `report.rs`: an error that ends the program, a panic too, written to
+  `error.log` and on Windows shown in a message box. A panic of the worker
+  is written only: the window stays and tells of it.
 
 `hanteker_gui/README.md` tells what the GUI does as its user sees it. Keep it
 true when the behaviour changes.

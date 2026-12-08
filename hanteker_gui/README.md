@@ -38,6 +38,12 @@ signal, by Ctrl-C or by its terminal being closed. If it gets killed in a way
 it can do nothing about, the device stays locked: connecting once more
 unlocks it.
 
+An error that ends the program, a window that can not be made or a fault
+in the program itself, is written to `error.log`: in `~/.local/state/hanteker`
+on Linux, `~/Library/Logs/hanteker` on macOS and `%LOCALAPPDATA%\hanteker`
+on Windows, where it is shown in a message box too, there being no console
+to print it to. It is what to attach to a bug report.
+
 There are keys for what is used most, as long as nothing is being typed in:
 
 | Key | |
