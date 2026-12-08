@@ -44,13 +44,13 @@ const USB_RESET_DELAY: Duration = Duration::from_millis(500);
 /// How long to wait for the device to say something while resynchronising.
 const RESYNC_TIMEOUT: Duration = Duration::from_millis(150);
 
-/// First byte of replies to read commands.
 /// How long to wait for the device to tell its function after it was told
 /// to switch: it is busy for a while if it shows a warning instead.
 const FUNCTION_SWITCH_TIMEOUT: Duration = Duration::from_millis(3000);
 const FUNCTION_SWITCH_RETRY_DELAY: Duration = Duration::from_millis(100);
 /// The longest the device is given to find its settings by itself.
 const AUTO_SET_TIMEOUT: Duration = Duration::from_millis(30000);
+/// First byte of replies to read commands.
 pub(crate) const REPLY_MARKER: u8 = 0x55;
 const SETTINGS_REPLY_LEN: usize = 25;
 const AWG_REPLY_LEN: usize = 10;
