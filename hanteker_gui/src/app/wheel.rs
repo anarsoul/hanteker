@@ -74,6 +74,8 @@ fn notches(unit: MouseWheelUnit, by: f32) -> f32 {
     match unit {
         MouseWheelUnit::Point => by / POINTS_A_NOTCH,
         MouseWheelUnit::Line => by,
+        // Of 0 the sign is 1: a page not turned is no step.
+        MouseWheelUnit::Page if by == 0.0 => 0.0,
         MouseWheelUnit::Page => by.signum(),
     }
 }
@@ -94,6 +96,7 @@ mod tests {
         assert_eq!(wheel.turn(notches(MouseWheelUnit::Line, 1.0)), 1);
         assert_eq!(wheel.turn(notches(MouseWheelUnit::Line, -2.0)), -2);
         assert_eq!(wheel.turn(notches(MouseWheelUnit::Page, 3.0)), 1);
+        assert_eq!(wheel.turn(notches(MouseWheelUnit::Page, 0.0)), 0);
     }
 
     #[test]
