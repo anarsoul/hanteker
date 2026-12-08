@@ -5,6 +5,7 @@ mod app;
 mod device;
 mod export;
 mod format;
+mod histogram;
 mod measure;
 mod report;
 mod retain;

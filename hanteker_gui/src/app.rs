@@ -15,9 +15,12 @@ use crate::device::{
 };
 use crate::export::{self, Saved};
 use crate::format::{format_math, format_scale, format_si, format_volts, format_wait, pretty_unit};
+use crate::histogram::Histogram;
 use crate::measure::{self, Measure};
 use crate::retain::{self, Retain, Retained};
-use crate::screen::{self, CHANNEL_COLORS, Graph, GraphLine, Marker, ScreenInfo, Trace};
+use crate::screen::{
+    self, CHANNEL_COLORS, Graph, GraphLine, MATH_CHANNEL, Marker, ScreenInfo, Trace,
+};
 use crate::settings::{
     Action, AwgSettings, H_DIVS, SAMPLES_PER_DIV, Settings, V_DIVS, capture_secs, probe_factor,
     samples_per_div,
@@ -263,6 +266,12 @@ pub struct HantekerApp {
     /// changed since that was made.
     retained_texture: Option<egui::TextureHandle>,
     retained_changed: bool,
+    /// The histogram of the levels, gathered of the captures at the
+    /// settings and between the cursors of `histogram_of`.
+    histogram: Histogram,
+    histogram_of: Option<HistogramOf>,
+    histogram_on: bool,
+    histogram_log: bool,
     view: View,
     math: MathOp,
     /// The channel the spectrum is of, or `MATH_CHANNEL`.
@@ -405,6 +414,10 @@ impl HantekerApp {
             retained_of: None,
             retained_texture: None,
             retained_changed: false,
+            histogram: Histogram::default(),
+            histogram_of: None,
+            histogram_on: state.histogram_on,
+            histogram_log: state.histogram_log,
             view: View::Time,
             math: MathOp::Off,
             spectrum_of: 1,
@@ -607,6 +620,10 @@ impl HantekerApp {
                             Instant::now(),
                         );
                         self.retained_changed = true;
+                    }
+                    if self.gathers() {
+                        self.keep_histogram();
+                        self.add_to_histogram();
                     }
                     self.waiting = false;
                     self.capture_since = Instant::now();
@@ -975,6 +992,8 @@ impl HantekerApp {
             capture_rate: self.capture_rate,
             retain: self.retain,
             retain_graded: self.retain_graded,
+            histogram_on: self.histogram_on,
+            histogram_log: self.histogram_log,
             measures: self.measures.clone(),
             measures_on: self.measures_on,
             spectrum_window: self.spectrum_window,
@@ -1033,6 +1052,12 @@ impl HantekerApp {
         }
         if pressed(plain, egui::Key::A) && self.can_auto() {
             self.auto_set();
+        }
+        if scope && pressed(plain, egui::Key::H) {
+            self.histogram_on = !self.histogram_on;
+            if self.histogram_on {
+                self.view = View::Time;
+            }
         }
         if scope && pressed(plain, egui::Key::M) {
             self.measures_on = !self.measures_on;
@@ -1156,6 +1181,85 @@ impl HantekerApp {
         }
     }
 
+    /// Whether the histogram of the levels is gathered now: where it is
+    /// shown.
+    fn gathers(&self) -> bool {
+        self.histogram_on && self.view == View::Time
+    }
+
+    /// Where on the screen the histogram counts the samples, in divisions
+    /// from the left: between the time cursors if they are on.
+    fn histogram_window(&self) -> Option<[f32; 2]> {
+        self.cursors_time_on.then(|| {
+            let [a, b] = self.cursors_time.map(|div| div + H_DIVS / 2.0);
+            [a.min(b), a.max(b)]
+        })
+    }
+
+    /// Keeps the histogram only as long as it is of what is captured now,
+    /// as the retained traces are, and of the same window.
+    fn keep_histogram(&mut self) {
+        let of = self.gathers().then(|| HistogramOf {
+            settings: self.settings.clone(),
+            math: self.math,
+            window: self.histogram_window(),
+        });
+        if of != self.histogram_of {
+            self.histogram.clear();
+            self.histogram_of = of;
+        }
+    }
+
+    /// Counts the traces of the capture shown.
+    fn add_to_histogram(&mut self) {
+        let window = self.histogram_window().unwrap_or([0.0, H_DIVS]);
+        let math = self.math_trace();
+        self.histogram.add(
+            self.traces
+                .iter()
+                .chain(math.as_ref().map(|math| &math.trace)),
+            window,
+        );
+    }
+
+    /// What the histogram tells, below the screen: of how many captures,
+    /// and the mean and the spread of each trace.
+    fn histogram_label(&self, math: Option<&Math>) -> Vec<(Color32, String)> {
+        let mut lines = vec![(
+            IDLE_COLOR,
+            match self.histogram.captures() {
+                1 => "Histogram of 1 capture:".to_owned(),
+                n => format!("Histogram of {n} captures:"),
+            },
+        )];
+        for counts in self.histogram.traces() {
+            let (Some(mean), Some(spread)) = (counts.mean(), counts.spread()) else {
+                continue;
+            };
+            let (name, mean, spread) = if counts.channel == MATH_CHANNEL {
+                let Some(math) = math else { continue };
+                (
+                    "M".to_owned(),
+                    format_math(mean * math.per_div, math.unit),
+                    format_math(spread * math.per_div, math.unit),
+                )
+            } else {
+                let channel = &self.settings.channels[counts.channel - 1];
+                let per_div = channel.scale.raw_value() * probe_factor(&channel.probe);
+                (
+                    format!("CH{}", counts.channel),
+                    format_volts((mean - channel.offset_div) * per_div),
+                    format_volts(spread * per_div),
+                )
+            };
+            lines.push((
+                screen::color_of(counts.channel),
+                format!("{name}  mean {mean}   σ {spread}"),
+            ));
+        }
+        lines
+    }
+
     /// Keeps the retained traces only as long as they are of what is
     /// captured now: at other settings the traces are elsewhere on the
     /// screen, and mean something else.
@@ -1203,6 +1307,12 @@ impl HantekerApp {
 
     fn scope(&mut self, ui: &mut egui::Ui) {
         self.keep_retained();
+        // A histogram started anew while nothing comes in has what is
+        // shown in it.
+        self.keep_histogram();
+        if self.gathers() && self.histogram.captures() == 0 && !self.traces.is_empty() {
+            self.add_to_histogram();
+        }
         let retained = if self.view == View::Time {
             self.retained_texture(ui.ctx())
         } else {
@@ -1273,7 +1383,8 @@ impl HantekerApp {
         // the two rows of cursors, which XY has none of.
         let cursors = if self.view == View::Xy { 0 } else { 2 };
         let table = self.readout_table(ui, math.as_ref(), ui.available_width());
-        let rows = self.readout_lines(&table) + 1 + cursors;
+        // What the histogram found has one too.
+        let rows = self.readout_lines(&table) + 1 + cursors + self.gathers() as usize;
         let readout_height = 24.0 * rows as f32;
         let mut size = ui.available_size();
         size.y = (size.y - readout_height).max(100.0);
@@ -1303,6 +1414,8 @@ impl HantekerApp {
                         smooth: self.smooth,
                         retained,
                         retained_alone: self.retain_graded,
+                        histogram: self.gathers().then_some(&self.histogram),
+                        histogram_log: self.histogram_log,
                         caption: &caption,
                         state: &state,
                         state_color,
@@ -1341,6 +1454,13 @@ impl HantekerApp {
         self.measure(ui.ctx(), math.as_ref());
         self.readout(ui, math.as_ref(), &table);
         self.shown_row(ui);
+        if self.gathers() {
+            ui.horizontal(|ui| {
+                for (color, text) in self.histogram_label(math.as_ref()) {
+                    ui.colored_label(color, text);
+                }
+            });
+        }
         if self.view != View::Xy {
             self.cursor_readout(ui);
         }
@@ -1656,14 +1776,31 @@ impl HantekerApp {
             {
                 self.retained_changed = true;
             }
-            if self.retain != Retain::Off {
+            ui.separator();
+            ui.checkbox(&mut self.histogram_on, "Histogram")
+                .on_hover_text(
+                    "How often each trace is at each level, as bars right of the screen, \
+                     gathered over the captures until Clear: of what is between the time \
+                     cursors if they are on. H",
+                );
+            if self.histogram_on {
+                ui.checkbox(&mut self.histogram_log, "Log").on_hover_text(
+                    "Bars by the logarithm of how often, five decades of it: the rare \
+                     levels next to the common ones.",
+                );
+            }
+            if self.retain != Retain::Off || self.gathers() {
                 ui.separator();
                 if ui
                     .button("Clear")
-                    .on_hover_text("Starts the retained traces anew, of the captures from now on.")
+                    .on_hover_text(
+                        "Starts the retained traces and the histogram anew, of the \
+                         captures from now on.",
+                    )
                     .clicked()
                 {
                     self.clear_retained();
+                    self.histogram.clear();
                 }
             }
         });
@@ -1763,6 +1900,15 @@ impl Drop for HantekerApp {
             self.current.save();
         }
     }
+}
+
+/// What the histogram is of: `window` as `HantekerApp::histogram_window`
+/// has it.
+#[derive(Clone, PartialEq)]
+struct HistogramOf {
+    settings: Settings,
+    math: MathOp,
+    window: Option<[f32; 2]>,
 }
 
 impl eframe::App for HantekerApp {

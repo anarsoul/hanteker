@@ -59,7 +59,8 @@ A cargo workspace of three crates, edition 2024, all of the same version.
 - `screen.rs`: drawing of the scope screen, traces, markers, cursors, and of
   the XY and spectrum graphs. sin(x)/x interpolation.
 - `retain.rs`: the traces of past captures, kept as a picture of how often
-  each place of the screen was passed.
+  each place of the screen was passed. `histogram.rs`: how often each trace
+  was at each level.
 - `format.rs`: values as they are told, with their units.
 - `measure.rs`: measurements from the samples. `analysis.rs`: math trace and
   spectrum. `export.rs`: CSV and PNG. `state.rs`: what is remembered between
