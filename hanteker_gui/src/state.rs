@@ -32,6 +32,10 @@ pub struct State {
     pub spectrum_db_per_div: f32,
     /// The level at the top of the spectrum, if it was put there.
     pub spectrum_ref: Option<f32>,
+    /// Where the markers of the spectrum were put, in Hz, and its cursors
+    /// of levels, in its unit.
+    pub spectrum_markers: Option<[f64; 2]>,
+    pub spectrum_levels: Option<[f32; 2]>,
 }
 
 impl Default for State {
@@ -50,6 +54,8 @@ impl Default for State {
             measures_on: true,
             spectrum_db_per_div: 10.0,
             spectrum_ref: None,
+            spectrum_markers: None,
+            spectrum_levels: None,
         }
     }
 }
@@ -94,6 +100,12 @@ impl State {
                 "spectrum_ref" => {
                     state.spectrum_ref = value.parse().ok().filter(|top: &f32| top.is_finite())
                 }
+                "spectrum_markers" => {
+                    state.spectrum_markers = pair(value)
+                        .filter(|pair| pair.iter().all(|hz| *hz >= 0.0))
+                        .map(|[a, b]| [a as f64, b as f64])
+                }
+                "spectrum_levels" => state.spectrum_levels = pair(value),
                 "measures" => {
                     // None is a choice too. What is not known is left out,
                     // and they are in the order they are shown in, whatever
@@ -141,6 +153,13 @@ impl State {
         text += &format!("spectrum_db_per_div={}\n", self.spectrum_db_per_div);
         if let Some(top) = self.spectrum_ref {
             text += &format!("spectrum_ref={top}\n");
+        }
+        // Where they were never put there is nothing to keep.
+        if let Some([a, b]) = self.spectrum_markers {
+            text += &format!("spectrum_markers={} {}\n", a as f32, b as f32);
+        }
+        if let Some([a, b]) = self.spectrum_levels {
+            text += &format!("spectrum_levels={a} {b}\n");
         }
         text
     }
@@ -205,6 +224,8 @@ mod tests {
             measures_on: false,
             spectrum_db_per_div: 20.0,
             spectrum_ref: Some(-15.0),
+            spectrum_markers: Some([1250.5, 3e6]),
+            spectrum_levels: Some([-20.0, -47.5]),
         };
         assert_eq!(State::from_text(&state.to_text()), state);
         assert_eq!(
@@ -225,7 +246,8 @@ mod tests {
     fn bad_text() {
         let state = State::from_text(
             "window=0 100\ncursors_time=1 nan\nnonsense\nwhat=ever\ncapture_rate=warp\nretain=a while\n\
-             spectrum_db_per_div=3\nspectrum_ref=inf\n",
+             spectrum_db_per_div=3\nspectrum_ref=inf\n\
+             spectrum_markers=-5 7\nspectrum_levels=1 inf\n",
         );
         assert_eq!(state, State::default());
     }

@@ -156,6 +156,28 @@ pub struct Spectrum {
     pub peak: Option<(f64, f32)>,
 }
 
+impl Spectrum {
+    /// The frequency and the level of the highest of the levels within
+    /// `reach` of them on either side of `frequency`: fitted, as the
+    /// highest peak is, if it is a peak, and as it is if it is not.
+    pub fn peak_near(&self, frequency: f64, reach: usize) -> Option<(f64, f32)> {
+        let last = self.db.len().checked_sub(1)?;
+        let at = ((frequency / self.step).round().max(0.0) as usize).min(last);
+        let (first, end) = (at.saturating_sub(reach), (at + reach).min(last));
+        let top = (first..=end).max_by(|&a, &b| self.db[a].total_cmp(&self.db[b]))?;
+        let level = self.db[top];
+        // Not at an end of the spectrum, and higher than both of its
+        // neighbours: a peak.
+        if top > 0 && top < last && self.db[top - 1] <= level && self.db[top + 1] <= level {
+            let fitted = peak_of(&self.db[top - 1..=top + 1], self.step);
+            if let Some((offset, level)) = fitted {
+                return Some(((top - 1) as f64 * self.step + offset, level));
+            }
+        }
+        Some((top as f64 * self.step, level))
+    }
+}
+
 /// Levels below this are not told apart, in dB.
 const FLOOR_DB: f32 = -200.0;
 
@@ -521,6 +543,30 @@ mod tests {
             curve_step: 0,
             clipped: false,
         }
+    }
+
+    #[test]
+    fn marker_holds_onto_a_peak() {
+        // 2 V of amplitude, 1.41 V RMS, 3 dB, at 60.3 Hz.
+        let samples: Vec<f32> = (0..1200)
+            .map(|i| 2.0 * (i as f32 * std::f32::consts::TAU * 60.3 / 1000.0).sin())
+            .collect();
+        let spectrum = spectrum(&samples, 1000.0).unwrap();
+        // A few steps off: the peak, where it is and at its level.
+        let (frequency, level) = spectrum.peak_near(58.0, 4).unwrap();
+        assert!((frequency - 60.3).abs() < 0.01, "{frequency}");
+        assert!((level - 3.01).abs() < 0.02, "{level}");
+        // Too far off for it: what is there.
+        let (frequency, level) = spectrum.peak_near(200.0, 2).unwrap();
+        assert!(
+            (frequency - 200.0).abs() <= 2.5 * spectrum.step,
+            "{frequency}"
+        );
+        assert!(level < -40.0, "{level}");
+        // Beyond the end: at the end.
+        let (frequency, _) = spectrum.peak_near(1e6, 1).unwrap();
+        assert!(frequency >= 499.0, "{frequency}");
+        assert_eq!(spectrum.peak_near(0.0, 0).unwrap().0, 0.0);
     }
 
     #[test]
