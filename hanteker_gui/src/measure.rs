@@ -117,19 +117,39 @@ pub fn rms(samples: &[f32], cycles: Option<&Cycles>, convert: impl Fn(f32) -> f3
     Some((sum / part.len() as f32).sqrt())
 }
 
-/// Where each measurement is in a [`Row`] of [`rows`]. The math trace has
-/// the first four.
-pub const PP: usize = 0;
-pub const MEAN: usize = 1;
-pub const MIN: usize = 2;
-pub const MAX: usize = 3;
-pub const RMS: usize = 4;
-pub const PERIOD: usize = 5;
-pub const DUTY: usize = 6;
+/// What is measured of a trace, by its place in a [`Row`] of [`rows`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Value {
+    Pp,
+    Mean,
+    Min,
+    Max,
+    Rms,
+    Period,
+    Duty,
+}
+
+impl Value {
+    const COUNT: usize = Self::Duty as usize + 1;
+
+    /// A row of these; what is not among them there is none of.
+    fn row(values: impl IntoIterator<Item = (Self, Option<f64>)>) -> Vec<Option<f64>> {
+        let mut row = vec![None; Self::COUNT];
+        for (value, measured) in values {
+            row[value as usize] = measured;
+        }
+        row
+    }
+
+    /// This one of a row, if it has it.
+    pub fn of(self, row: &[Option<f64>]) -> Option<f64> {
+        row.get(self as usize).copied().flatten()
+    }
+}
 
 /// Simple measurements of what is on the screen: a row for each trace, in
-/// volts and seconds, of the channels with `volts` for each and
-/// `secs_per_div`.
+/// volts and seconds, each where [`Value`] has it, of the channels with
+/// `volts` for each and `secs_per_div`. The math trace has its levels only.
 pub fn rows(
     traces: &[Trace],
     volts: impl Fn(usize) -> Volts,
@@ -141,38 +161,141 @@ pub fn rows(
     let min_max_mean = |trace: &Trace, zero: f32, per_div: f32| {
         let (min, max, mean) = trace.min_max_mean()?;
         let level = |div: f32| Some(((div - zero) * per_div) as f64);
-        Some(vec![
-            Some(((max - min) * per_div) as f64),
-            level(mean),
-            level(min),
-            level(max),
+        Some([
+            (Value::Pp, Some(((max - min) * per_div) as f64)),
+            (Value::Mean, level(mean)),
+            (Value::Min, level(min)),
+            (Value::Max, level(max)),
         ])
     };
     let mut rows = Vec::new();
     if let Some(math) = math
-        && let Some(values) = min_max_mean(&math.trace, 0.0, math.per_div)
+        && let Some(levels) = min_max_mean(&math.trace, 0.0, math.per_div)
     {
-        rows.push((MATH_CHANNEL, values));
+        rows.push((MATH_CHANNEL, Value::row(levels)));
     }
     for trace in traces {
         let secs_per_sample = secs_per_div / trace.per_div as f64;
         let channel = volts(trace.channel);
         let to_volts = |div: f32| (div - channel.offset_div) * channel.per_div;
-        let Some(mut values) = min_max_mean(trace, channel.offset_div, channel.per_div) else {
+        let Some(levels) = min_max_mean(trace, channel.offset_div, channel.per_div) else {
             continue;
         };
         let cycles = cycles(&trace.divs);
         let rms = rms(&trace.divs, cycles.as_ref(), to_volts);
-        values.extend([
-            rms.map(f64::from),
-            cycles
-                .as_ref()
-                .map(|cycles| cycles.period as f64 * secs_per_sample),
-            cycles.as_ref().map(|cycles| cycles.duty as f64),
-        ]);
+        let secs = |samples: f32| samples as f64 * secs_per_sample;
+        let values = Value::row(levels.into_iter().chain([
+            (Value::Rms, rms.map(f64::from)),
+            (
+                Value::Period,
+                cycles.as_ref().map(|cycles| secs(cycles.period)),
+            ),
+            (
+                Value::Duty,
+                cycles.as_ref().map(|cycles| cycles.duty as f64),
+            ),
+        ]));
         rows.push((trace.channel, values));
     }
     rows
+}
+
+/// What can be shown of a trace, in the order it is shown in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Measure {
+    Vpp,
+    Mean,
+    Min,
+    Max,
+    Rms,
+    Freq,
+    Period,
+    Duty,
+}
+
+impl Measure {
+    pub const ALL: [Self; 8] = [
+        Self::Vpp,
+        Self::Mean,
+        Self::Min,
+        Self::Max,
+        Self::Rms,
+        Self::Freq,
+        Self::Period,
+        Self::Duty,
+    ];
+
+    /// Those shown as it comes.
+    pub const DEFAULT: [Self; 8] = Self::ALL;
+
+    /// The name it is remembered by.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Vpp => "vpp",
+            Self::Mean => "mean",
+            Self::Min => "min",
+            Self::Max => "max",
+            Self::Rms => "rms",
+            Self::Freq => "freq",
+            Self::Period => "period",
+            Self::Duty => "duty",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|measure| measure.name() == name)
+    }
+
+    /// As it is shown at the head of its column.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Vpp => "Vpp",
+            Self::Mean => "Mean",
+            Self::Min => "Min",
+            Self::Max => "Max",
+            Self::Rms => "RMS",
+            Self::Freq => "Freq",
+            Self::Period => "Period",
+            Self::Duty => "Duty",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Vpp => "From the least to the most of the samples on the screen.",
+            Self::Mean => "The mean of the samples on the screen: the DC part.",
+            Self::Min => "The least of the samples on the screen.",
+            Self::Max => "The most of the samples on the screen.",
+            Self::Rms => {
+                "Root mean square, of the whole periods on the screen if there are any: \
+                 what heats a resistor as much as the signal does."
+            }
+            Self::Freq => "Of the mean period.",
+            Self::Period => {
+                "The mean of the periods on the screen, from one rising pass of the middle \
+                 between the least and the most to the next."
+            }
+            Self::Duty => "How much of a period the signal is above that middle.",
+        }
+    }
+
+    /// Whether it is of the levels of the signal, which one that clips has
+    /// not: the times from one pass of the middle to the next hold.
+    pub fn of_levels(self) -> bool {
+        !matches!(self, Self::Freq | Self::Period | Self::Duty)
+    }
+
+    /// The value of a row that it shows of the math trace, which has its
+    /// levels only.
+    pub fn of_math(self) -> Option<Value> {
+        match self {
+            Self::Vpp => Some(Value::Pp),
+            Self::Mean => Some(Value::Mean),
+            Self::Min => Some(Value::Min),
+            Self::Max => Some(Value::Max),
+            _ => None,
+        }
+    }
 }
 
 /// How often the measurements change: more often than this they can not be
@@ -349,19 +472,23 @@ mod tests {
         assert_eq!(rows.len(), 1);
         let (channel, values) = &rows[0];
         assert_eq!(*channel, 2);
-        let value = |at: usize| values[at].unwrap();
-        assert!((value(PP) - 1.0).abs() < 1e-9);
-        assert!(value(MEAN).abs() < 1e-9);
-        assert!((value(MIN) + 0.5).abs() < 1e-9);
-        assert!((value(MAX) - 0.5).abs() < 1e-9);
-        assert!((value(RMS) - 0.5).abs() < 1e-6);
-        assert!((value(PERIOD) - 500e-6).abs() < 1e-9, "{}", value(PERIOD));
-        assert!((value(DUTY) - 0.5).abs() < 0.01);
+        let value = |at: Value| at.of(values).unwrap();
+        assert!((value(Value::Pp) - 1.0).abs() < 1e-9);
+        assert!(value(Value::Mean).abs() < 1e-9);
+        assert!((value(Value::Min) + 0.5).abs() < 1e-9);
+        assert!((value(Value::Max) - 0.5).abs() < 1e-9);
+        assert!((value(Value::Rms) - 0.5).abs() < 1e-6);
+        assert!(
+            (value(Value::Period) - 500e-6).abs() < 1e-9,
+            "{}",
+            value(Value::Period)
+        );
+        assert!((value(Value::Duty) - 0.5).abs() < 0.01);
 
         // At 5 ns a division the device has a sample every 4 ns: 1.25 a
         // division.
         let fast = super::rows(&[trace(1, square(), 1.25)], volts, 5e-9, None);
-        let period = fast[0].1[PERIOD].unwrap();
+        let period = Value::Period.of(&fast[0].1).unwrap();
         assert!((period - 200e-9).abs() < 1e-15, "{period}");
     }
 
@@ -381,10 +508,11 @@ mod tests {
         let (channel, values) = &rows[0];
         assert_eq!(*channel, MATH_CHANNEL);
         // Its zero is in the middle of the screen; no RMS, period or duty.
-        assert_eq!(values.len(), 4);
-        assert_eq!(values[PP], Some(6.0));
-        assert_eq!(values[MAX], Some(6.0));
-        assert_eq!(values[MIN], Some(0.0));
+        assert_eq!(Value::Rms.of(values), None);
+        assert_eq!(Value::Period.of(values), None);
+        assert_eq!(Value::Pp.of(values), Some(6.0));
+        assert_eq!(Value::Max.of(values), Some(6.0));
+        assert_eq!(Value::Min.of(values), Some(0.0));
     }
 
     #[test]
