@@ -83,3 +83,4 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the window stays responsive while the device does not answer.
 - GUI: measurements of a capture in the units it was taken at.
 - CLI: options that did nothing or panicked.
+- CLI: `--trigger-level` and `awg -o` take a negative value without `=`.

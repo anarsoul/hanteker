@@ -94,7 +94,7 @@ pub(crate) struct ScopeCli {
     #[arg(long, value_enum)]
     pub(crate) trigger_mode: Option<TriggerMode>,
 
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) trigger_level: Option<f32>,
 }
 
@@ -179,7 +179,7 @@ pub(crate) struct AwgCli {
     #[arg(short, long)]
     pub(crate) amplitude: Option<f32>,
 
-    #[arg(short, long)]
+    #[arg(short, long, allow_hyphen_values = true)]
     pub(crate) offset: Option<f32>,
 
     #[arg(long)]
