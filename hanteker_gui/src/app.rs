@@ -1232,9 +1232,10 @@ impl HantekerApp {
             caption += &format!("    M {}/div", format_math(math.per_div, math.unit));
         }
 
-        // The measurements of each trace, the two rows of cursors and the
-        // row of the views.
-        let rows = self.traces.len().max(1) + math.is_some() as usize + 3;
+        // The measurements of each trace, the row of how it is shown, and
+        // the two rows of cursors, which XY has none of.
+        let cursors = if self.view == View::Xy { 0 } else { 2 };
+        let rows = self.traces.len().max(1) + math.is_some() as usize + 1 + cursors;
         let readout_height = 24.0 * rows as f32;
         let mut size = ui.available_size();
         size.y = (size.y - readout_height).max(100.0);
@@ -1301,8 +1302,10 @@ impl HantekerApp {
 
         self.measure(ui.ctx(), math.as_ref());
         self.readout(ui, math.as_ref());
-        self.cursor_readout(ui);
-        self.analysis_row(ui, peak);
+        self.shown_row(ui, peak);
+        if self.view != View::Xy {
+            self.cursor_readout(ui);
+        }
     }
 
     /// Whether what is shown may be of a signal too fast for the rate it
@@ -1548,59 +1551,99 @@ impl HantekerApp {
         );
     }
 
-    /// What is shown of the capture, and what is computed from it.
-    fn analysis_row(&mut self, ui: &mut egui::Ui, peak: Option<String>) {
+    /// The row below the measurements: how the capture is shown, what
+    /// there is to choose for the view.
+    fn shown_row(&mut self, ui: &mut egui::Ui, peak: Option<String>) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Math").color(screen::MATH_COLOR));
-            egui::ComboBox::from_id_salt("math")
-                .selected_text(self.math.label())
+            if self.view == View::Spectrum {
+                self.spectrum_choices(ui, peak);
+                return;
+            }
+
+            ui.checkbox(&mut self.smooth, "Smooth").on_hover_text(
+                "Below 500 ns per division the samples are far apart. This draws the \
+                 curve sin(x)/x interpolation puts through them, not straight lines.",
+            );
+            if self.view != View::Time {
+                return;
+            }
+            ui.separator();
+            ui.label("Retain");
+            egui::ComboBox::from_id_salt("retain")
+                .selected_text(self.retain.label())
+                .width(48.0)
                 .show_ui(ui, |ui| {
-                    for op in MathOp::ALL {
-                        ui.selectable_value(&mut self.math, op, op.label());
+                    for retain in Retain::ALL {
+                        ui.selectable_value(&mut self.retain, retain, retain.label());
                     }
                 })
                 .response
                 .on_hover_text(
-                    "A trace computed from both channels, in volts. It is drawn around \
-                     the centre of the screen.",
+                    "Keeps the traces of the captures before on the screen, for this long \
+                     or for good: brighter where they pass often. It shows an eye, and \
+                     what happens once in many captures. A change of the settings starts \
+                     it anew.",
                 );
-
-            if self.view == View::Spectrum {
-                ui.separator();
-                ui.label("Of");
-                ui.selectable_value(&mut self.spectrum_of, 1, "CH1");
-                ui.selectable_value(&mut self.spectrum_of, 2, "CH2");
-                if self.math != MathOp::Off {
-                    ui.selectable_value(&mut self.spectrum_of, MATH_CHANNEL, "Math");
-                }
-                ui.separator();
-                ui.label("Average");
-                egui::ComboBox::from_id_salt("spectrum_captures")
-                    .selected_text(spectrum_captures_label(self.spectrum_captures))
-                    .show_ui(ui, |ui| {
-                        for captures in SPECTRUM_CAPTURES {
-                            ui.selectable_value(
-                                &mut self.spectrum_captures,
-                                captures,
-                                spectrum_captures_label(captures),
-                            );
-                        }
-                    })
-                    .response
+            if self.retain != Retain::Off
+                && ui
+                    .checkbox(&mut self.retain_graded, "Graded")
                     .on_hover_text(
-                        "Shows the mean of the spectra of the last captures. What is in one \
-                         capture and not in the next evens out: noise, and the harmonics an \
-                         edge makes that falls between two samples.",
-                    );
-                if let Some(peak) = peak {
-                    ui.separator();
-                    ui.label(peak);
+                        "Shows the retained traces in colours for how often they pass \
+                         a place, violet where one did to red where most do, in \
+                         place of the colours of the channels: which widths of a \
+                         pulse are the usual ones and which the rare, how far an \
+                         edge moves and where it mostly is.",
+                    )
+                    .changed()
+            {
+                self.retained_changed = true;
+            }
+            if self.retain != Retain::Off {
+                ui.separator();
+                if ui
+                    .button("Clear")
+                    .on_hover_text("Starts the retained traces anew, of the captures from now on.")
+                    .clicked()
+                {
+                    self.clear_retained();
                 }
             }
         });
     }
 
-    /// The cursors: whether they are shown and what they read.
+    /// What there is to choose for the spectrum, and its peak.
+    fn spectrum_choices(&mut self, ui: &mut egui::Ui, peak: Option<String>) {
+        ui.label("Of");
+        ui.selectable_value(&mut self.spectrum_of, 1, "CH1");
+        ui.selectable_value(&mut self.spectrum_of, 2, "CH2");
+        if self.math != MathOp::Off {
+            ui.selectable_value(&mut self.spectrum_of, MATH_CHANNEL, "Math");
+        }
+        ui.separator();
+        ui.label("Average");
+        egui::ComboBox::from_id_salt("spectrum_captures")
+            .selected_text(spectrum_captures_label(self.spectrum_captures))
+            .show_ui(ui, |ui| {
+                for captures in SPECTRUM_CAPTURES {
+                    ui.selectable_value(
+                        &mut self.spectrum_captures,
+                        captures,
+                        spectrum_captures_label(captures),
+                    );
+                }
+            })
+            .response
+            .on_hover_text(
+                "Shows the mean of the spectra of the last captures. What is in one \
+                 capture and not in the next evens out: noise, and the harmonics an \
+                 edge makes that falls between two samples.",
+            );
+        if let Some(peak) = peak {
+            ui.separator();
+            ui.label(peak);
+        }
+    }
+
     fn cursor_readout(&mut self, ui: &mut egui::Ui) {
         let name = |text: &str| RichText::new(text).color(screen::CURSOR_COLOR);
 
@@ -1626,46 +1669,6 @@ impl HantekerApp {
                     ui.label(format!("1/Δt {}", format_si(1.0 / delta.abs(), "Hz")));
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.checkbox(&mut self.smooth, "Smooth").on_hover_text(
-                    "Below 500 ns per division the samples are far apart. This draws the \
-                     curve sin(x)/x interpolation puts through them, not straight lines.",
-                );
-                ui.separator();
-                if self.retain != Retain::Off && ui.button("Clear").clicked() {
-                    self.clear_retained();
-                }
-                if self.retain != Retain::Off
-                    && ui
-                        .checkbox(&mut self.retain_graded, "Graded")
-                        .on_hover_text(
-                            "Shows the retained traces in colours for how often they pass \
-                             a place, violet where one did to red where most do, in \
-                             place of the colours of the channels: which widths of a \
-                             pulse are the usual ones and which the rare, how far an \
-                             edge moves and where it mostly is.",
-                        )
-                        .changed()
-                {
-                    self.retained_changed = true;
-                }
-                egui::ComboBox::from_id_salt("retain")
-                    .selected_text(self.retain.label())
-                    .width(48.0)
-                    .show_ui(ui, |ui| {
-                        for retain in Retain::ALL {
-                            ui.selectable_value(&mut self.retain, retain, retain.label());
-                        }
-                    })
-                    .response
-                    .on_hover_text(
-                        "Keeps the traces of the captures before on the screen, for this long \
-                         or for good: brighter where they pass often. It shows an eye, and \
-                         what happens once in many captures. A change of the settings starts \
-                         it anew.",
-                    );
-                ui.label("Retain");
-            });
         });
 
         ui.horizontal(|ui| {

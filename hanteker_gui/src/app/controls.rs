@@ -5,9 +5,10 @@ use hanteker_lib::device::cfg::{
     AwgType, Coupling, Probe, Scale, TimeScale, TriggerMode, TriggerSlope,
 };
 
+use crate::analysis::MathOp;
 use crate::device::CaptureRate;
 use crate::format::{format_scale, pretty_unit};
-use crate::screen::CHANNEL_COLORS;
+use crate::screen::{self, CHANNEL_COLORS};
 use crate::settings::{H_DIVS, NUM_CHANNELS, V_DIVS};
 
 use super::{
@@ -34,26 +35,76 @@ impl HantekerApp {
             for idx in 0..NUM_CHANNELS {
                 self.channel_controls(ui, idx);
             }
+            self.math_controls(ui);
             self.horizontal_controls(ui);
             self.trigger_controls(ui);
-            if self.connected() && self.has_generator == Some(false) {
-                self.test_signal_controls(ui);
-            }
             self.device_controls(ui);
         });
     }
 
-    /// The square that a device without a generator puts out instead.
-    /// What the program and the device are, for a bug report.
+    /// The trace computed from both channels.
+    fn math_controls(&mut self, ui: &mut egui::Ui) {
+        // What it is set to is kept for when both are on.
+        let both = self.settings.enabled_channels().len() == NUM_CHANNELS;
+        let math = &mut self.math;
+        section(ui, "Math", Some(screen::MATH_COLOR), |ui| {
+            ui.add_enabled_ui(both, |ui| {
+                grid(ui, "math", |ui| {
+                    ui.label("Trace");
+                    egui::ComboBox::from_id_salt("math")
+                        .selected_text(math.label())
+                        .show_ui(ui, |ui| {
+                            for op in MathOp::ALL {
+                                ui.selectable_value(math, op, op.label());
+                            }
+                        })
+                        .response
+                        .on_hover_text(
+                            "A trace computed from both channels, in volts. It is drawn \
+                             around the centre of the screen.",
+                        );
+                    ui.end_row();
+                });
+            })
+            .response
+            .on_disabled_hover_text("The math trace is of both channels: enable them.");
+            if !both && *math != MathOp::Off {
+                ui.weak("Not shown: it needs both channels.");
+            }
+        });
+    }
+
+    /// The square a device without a generator puts out, and what the
+    /// program and the device are, for a bug report.
     fn device_controls(&mut self, ui: &mut egui::Ui) {
         let device = match &self.link {
             Link::Connected(name) => Some((name.as_str(), self.patch)),
             _ => None,
         };
+        let has_test_signal = device.is_some() && self.has_generator == Some(false);
+        // Until the device has told its frequency there is nothing to change.
+        let known = self.test_signal_applied.is_some();
+        let max = AwgType::Square.max_frequency();
+        let signal = &mut self.test_signal;
         section(ui, "Device", None, |ui| {
             ui.label(format!("Hanteker {VERSION}"));
             if let Some((name, patch)) = device {
                 ui.label(format!("{name}, {}", firmware_told(patch)));
+            }
+            if has_test_signal {
+                ui.add_enabled_ui(known, |ui| {
+                    grid(ui, "test_signal", |ui| {
+                        let hint = "The square the device puts out in place of a generator: \
+                             its frequency, and how much of the period it is high.";
+                        ui.label("Test signal").on_hover_text(hint);
+                        frequency_control(ui, &mut signal.frequency_hz, max);
+                        ui.end_row();
+
+                        ui.label("High").on_hover_text(hint);
+                        ui.add(egui::Slider::new(&mut signal.duty, 0..=100).suffix(" %"));
+                        ui.end_row();
+                    });
+                });
             }
             if ui
                 .button("Copy info")
@@ -66,26 +117,6 @@ impl HantekerApp {
                 ui.ctx().copy_text(info(device));
             }
         });
-    }
-
-    pub(super) fn test_signal_controls(&mut self, ui: &mut egui::Ui) {
-        // Until the device has told its frequency there is nothing to change.
-        let known = self.test_signal_applied.is_some();
-        let max = AwgType::Square.max_frequency();
-        let signal = &mut self.test_signal;
-        section(ui, "Test signal", None, |ui| {
-            ui.add_enabled_ui(known, |ui| {
-                grid(ui, "test_signal", |ui| {
-                    ui.label("Frequency");
-                    frequency_control(ui, &mut signal.frequency_hz, max);
-                    ui.end_row();
-
-                    ui.label("High");
-                    ui.add(egui::Slider::new(&mut signal.duty, 0..=100).suffix(" %"));
-                    ui.end_row();
-                });
-            });
-        });
         signal.frequency_hz = signal.frequency_hz.clamp(1, max);
         signal.duty = signal.duty.min(100);
     }
@@ -97,7 +128,11 @@ impl HantekerApp {
         let probe = channel.probe.clone();
         section(ui, &format!("Channel {}", idx + 1), Some(color), |ui| {
             ui.checkbox(&mut channel.enabled, "Enabled");
-            ui.add_enabled_ui(channel.enabled, |ui| {
+            // One that is off leaves its room to the rest.
+            if !channel.enabled {
+                return;
+            }
+            ui.scope(|ui| {
                 grid(ui, ("channel", idx), |ui| {
                     ui.label("Scale");
                     stepper(

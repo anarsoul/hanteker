@@ -202,9 +202,10 @@ else. The markers and the cursors are those of `Time` alone.
 
 ![The spectrum of the PDM stream at 2 µs per division, the mean of 16 captures, its peak marked](screenshots/spectrum.png)
 
-`Math` adds a trace computed from both channels, in volts: their sum, their
-difference or their product. It is drawn around the centre of the screen, at
-the larger of the two scales, or at the product of the scales if it is one.
+`Math`, after the channels, adds a trace computed from both of them, in
+volts: their sum, their difference or their product. It is drawn around the
+centre of the screen, at the larger of the two scales, or at the product of
+the scales if it is one. It needs both channels on.
 
 `CSV` saves the samples on the screen: the time from the trigger point in
 seconds, then the volts of each channel, then the math trace if it is on.
@@ -216,9 +217,9 @@ program, the model that is connected and whether its firmware has the
 patch. `Copy info` copies that, with the system, for a bug report.
 
 The models without a generator, the 2C42 and 2C72, put a square out
-instead, 1 kHz when they are switched on. For them the controls of the scope
-have a `Test signal` section that sets its frequency and how much of the
-period it is high, and the `Generator` tab is off.
+instead, 1 kHz when they are switched on. For them `Device` has a
+`Test signal` that sets its frequency and how much of the period it is
+high, and the `Generator` tab is off.
 
 The `Generator` tab is for the models that have one, the 2D42 and 2D72. Its
 controls take over what the generator is set to, changes go to the device as
