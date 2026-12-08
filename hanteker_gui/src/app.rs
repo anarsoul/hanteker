@@ -55,6 +55,14 @@ const OVERDUE_SECS: f64 = 1.5;
 /// end with a signal.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// The version of the program.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// What the program is, a line for each part, for a log or a bug report.
+pub fn versions() -> String {
+    format!("Hanteker {VERSION}\n")
+}
+
 /// What the scope screen shows of a capture.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
@@ -364,6 +372,11 @@ impl HantekerApp {
     }
 
     fn connect(&mut self) {
+        // Nothing would answer, and the window would wait for good.
+        if self.device.gone() {
+            self.error = Some(crate::device::failed());
+            return;
+        }
         self.error = None;
         self.link = Link::Connecting;
         self.sent_acquire = None;

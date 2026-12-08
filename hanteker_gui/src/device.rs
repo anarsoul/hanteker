@@ -318,7 +318,7 @@ impl DeviceHandle {
         let waiting = Arc::new(AtomicUsize::new(0));
         let sent = waiting.clone();
         let thread = thread::Builder::new()
-            .name("hantek-usb".to_string())
+            .name(THREAD.to_string())
             .spawn(move || Worker::new(cmd_rx, event_tx, sent, ended, ctx).run())
             .expect("failed to spawn the device thread");
         Self {
@@ -350,6 +350,12 @@ impl DeviceHandle {
             let _ = tx.send(Command::Quit);
             wait_done(&done);
         }
+    }
+
+    /// Whether the worker has ended, as after a panic: nothing takes what
+    /// is sent then.
+    pub fn gone(&self) -> bool {
+        self.done.load(Ordering::Relaxed)
     }
 
     /// How many [`Command::Apply`] were sent so far.
@@ -418,8 +424,31 @@ impl Drop for Worker {
     fn drop(&mut self) {
         self.disconnect();
         self.done.store(true, Ordering::Relaxed);
+        // Without, the window went on saying it is connected and running,
+        // with nothing to take what it sends.
+        if thread::panicking() {
+            self.emit(Event::Disconnected);
+            self.emit(Event::Error(failed()));
+        }
     }
 }
+
+/// What is told of a thread that ended with a panic. The panic itself is
+/// in the log: see [`crate::report`].
+pub fn failed() -> String {
+    let log = match crate::report::log_path() {
+        Some(path) => format!(" What happened is written in {}.", path.display()),
+        None => String::new(),
+    };
+    format!(
+        "The part of the program that has the device failed: the program is to be started \
+         again.{log}"
+    )
+}
+
+/// The name of the worker's thread: [`crate::report`] knows its panics by
+/// it.
+pub const THREAD: &str = "hantek-usb";
 
 impl Worker {
     fn new(

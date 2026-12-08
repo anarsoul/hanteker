@@ -6,12 +6,14 @@ mod device;
 mod export;
 mod format;
 mod measure;
+mod report;
 mod retain;
 mod screen;
 mod settings;
 mod state;
 
 fn main() -> eframe::Result {
+    report::install_panic_hook();
     pretty_env_logger::init();
 
     let state = state::State::load();
@@ -36,9 +38,15 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
 
-    eframe::run_native(
+    let result = eframe::run_native(
         "Hanteker",
         options,
         Box::new(|cc| Ok(Box::new(app::HantekerApp::new(cc, state)))),
-    )
+    );
+    // As when wgpu finds no adapter it can use, in a virtual machine of no
+    // 3D, or fails with the one it took.
+    if let Err(error) = &result {
+        report::fatal(&format!("The window could not be made: {error}"), "");
+    }
+    result
 }
