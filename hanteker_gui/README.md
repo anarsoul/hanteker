@@ -76,8 +76,8 @@ There are keys for what is used most, as long as nothing is being typed in:
 | `Ctrl+P` | Save as PNG |
 
 The size of the window, the cursors, the capture rate, `Retain` with
-`Graded`, what `Measure` has chosen and whether it is shown, the scale,
-the top, the markers and the cursors of the spectrum, and the folder of the
+`Graded`, what `Measure` has chosen and whether it is shown, the window,
+the scale, the top, the markers and the cursors of the spectrum, and the folder of the
 last file saved are remembered for the next start, in
 `hanteker/gui.conf` where the settings of programs are kept: `~/.config` on
 Linux.
@@ -216,13 +216,21 @@ scale of each channel.
 a capture. `Time` is volts over time. `XY` is channel 2 over channel 1.
 `Spectrum` is the levels of the frequencies in the capture of one trace, up
 to half the sample rate, in dB of one volt RMS: it is made of all 1200
-samples of the capture with a Hann window, and the highest peak is marked
+samples of the capture, and the highest peak is marked
 and told in the corner of the graph, the latter as the measurements are:
 three times a second, as a mean. `Average` shows the mean of the spectra of
 the last 4, 16 or 64 captures in place of that of the last one: noise evens
 out, and so do the harmonics that are in one capture and not in the next,
 as those a square wave gets when its edges fall between two samples. The
 mean starts anew when it is of something else.
+
+`Window` is what the samples are weighted with before. A frequency that
+does not fit the capture a whole number of times spreads all over the
+spectrum: `Hann` keeps it close to where it is, and is the one for most
+signals. `Rectangular` is no window, with the narrowest peak and the most
+spread: for what fits the capture exactly, or is all within it, as a
+burst. There are no others: they are for what a capture of eight bits and
+1200 samples does not show.
 
 `Scale` is how many dB a division is: 5, 10 or 20. Less would show nothing,
 a capture being of eight bits: from its largest sine down to one step of

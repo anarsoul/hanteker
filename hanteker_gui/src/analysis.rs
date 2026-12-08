@@ -146,12 +146,98 @@ pub fn math(op: MathOp, traces: [(&Trace, Volts); 2]) -> Option<Math> {
     })
 }
 
+/// What the samples are weighted with before their spectrum is taken. A
+/// frequency that does not fit the capture a whole number of times spreads
+/// all over the spectrum; a window keeps it closer to where it is, at the
+/// price of a wider peak.
+///
+/// Only these two: the others are for what is below the spread of a Hann
+/// window, and a capture of eight bits and 1200 samples has nothing to
+/// show there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Window {
+    Rectangular,
+    #[default]
+    Hann,
+}
+
+impl Window {
+    pub const ALL: [Self; 2] = [Self::Hann, Self::Rectangular];
+
+    /// The name it is remembered by.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Rectangular => "rectangular",
+            Self::Hann => "hann",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|window| window.name() == name)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Rectangular => "Rectangular",
+            Self::Hann => "Hann",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Rectangular => {
+                "No window: the narrowest peak, but what does not fit the capture a whole \
+                 number of times spreads far. For what fits it exactly, and for what is \
+                 all within the capture, as a burst."
+            }
+            Self::Hann => {
+                "A narrow peak and little spread: the one for most signals. A sine between \
+                 two frequencies of the spectrum shows up to 1.4 dB too low."
+            }
+        }
+    }
+
+    /// The weights of `count` samples.
+    fn weights(self, count: usize) -> Vec<f64> {
+        let turn = std::f64::consts::TAU / count as f64;
+        (0..count)
+            .map(|i| match self {
+                Self::Rectangular => 1.0,
+                Self::Hann => 0.5 - 0.5 * (i as f64 * turn).cos(),
+            })
+            .collect()
+    }
+
+    /// For a sine between two frequencies of the spectrum, which shows in
+    /// both, lower than it is: how far it is from the higher one, in steps,
+    /// by the `ratio` of the lower to the higher, and how many times as
+    /// high as there it is.
+    fn between(self, ratio: f64) -> (f64, f64) {
+        let shift = match self {
+            Self::Rectangular => ratio / (ratio + 1.0),
+            Self::Hann => (2.0 * ratio - 1.0) / (ratio + 1.0),
+        }
+        .clamp(0.0, 0.5);
+        if shift <= 1e-6 {
+            return (shift, 1.0);
+        }
+        let angle = std::f64::consts::PI * shift;
+        let lost = match self {
+            Self::Rectangular => angle / angle.sin(),
+            Self::Hann => angle / angle.sin() * (1.0 - shift * shift),
+        };
+        (shift, lost)
+    }
+}
+
 #[derive(Clone)]
 pub struct Spectrum {
     /// The level at each frequency, from zero up in steps of `step` Hz: in
     /// dB of the RMS value of a sine of that frequency, 0 dB being 1.
     pub db: Vec<f32>,
     pub step: f64,
+    /// What the samples were weighted with.
+    pub window: Window,
     /// Frequency in Hz and level of the highest peak.
     pub peak: Option<(f64, f32)>,
 }
@@ -169,7 +255,7 @@ impl Spectrum {
         // Not at an end of the spectrum, and higher than both of its
         // neighbours: a peak.
         if top > 0 && top < last && self.db[top - 1] <= level && self.db[top + 1] <= level {
-            let fitted = peak_of(&self.db[top - 1..=top + 1], self.step);
+            let fitted = peak_of(&self.db[top - 1..=top + 1], self.step, self.window);
             if let Some((offset, level)) = fitted {
                 return Some(((top - 1) as f64 * self.step + offset, level));
             }
@@ -184,33 +270,33 @@ const FLOOR_DB: f32 = -200.0;
 /// The spectrum of `samples` taken `rate` times a second, up to half of
 /// that rate. Their mean is taken off before, so there is nothing at zero.
 ///
-/// The samples are weighted with a Hann window, which keeps a frequency that
-/// does not fit the capture a whole number of times from smearing all over
-/// the spectrum.
-pub fn spectrum(samples: &[f32], rate: f64) -> Option<Spectrum> {
+/// The samples are weighted with `window`.
+pub fn spectrum(samples: &[f32], rate: f64, window: Window) -> Option<Spectrum> {
     let count = samples.len();
     if count < 8 || rate <= 0.0 {
         return None;
     }
-    let transform = Transform::of(count);
-    let window = &transform.window;
+    let transform = Transform::of(count, window);
+    let weights = &transform.window;
+    let sum = weights.iter().sum::<f64>();
     // The mean as the window weighs it: the plain one is off where the
     // capture does not hold whole periods, and what it is off by would show
     // as a level at zero.
     let mean = samples
         .iter()
-        .zip(window)
+        .zip(weights)
         .map(|(&value, weight)| value as f64 * weight)
         .sum::<f64>()
-        / window.iter().sum::<f64>();
+        / sum;
     let weighted: Vec<f64> = samples
         .iter()
-        .zip(window)
+        .zip(weights)
         .map(|(&value, weight)| (value as f64 - mean) * weight)
         .collect();
-    // The window sums up to half the count: this makes a sine of amplitude
-    // one come out as one, and the square root of a half is its RMS value.
-    let scale = 2.0 / (0.5 * count as f64) * std::f64::consts::FRAC_1_SQRT_2;
+    // A sine of amplitude one comes out as half the sum of the window, at
+    // its frequency and at the mirror of it: this makes it one, whatever
+    // the window, and the square root of a half is its RMS value.
+    let scale = 2.0 / sum * std::f64::consts::FRAC_1_SQRT_2;
 
     let db: Vec<f32> = transform
         .squares(&weighted)
@@ -220,19 +306,20 @@ pub fn spectrum(samples: &[f32], rate: f64) -> Option<Spectrum> {
             // At half the rate, when the count is even, there is no mirror
             // of the frequency to make up for, and what the samples hold of
             // it, every second one up and down, is as high as its RMS value.
-            let scale = if 2 * bin == count {
-                1.0 / (0.5 * count as f64)
-            } else {
-                scale
-            };
+            let scale = if 2 * bin == count { 1.0 / sum } else { scale };
             let rms = square.sqrt() * scale;
             (20.0 * rms.log10()).max(FLOOR_DB as f64) as f32
         })
         .collect();
 
     let step = rate / count as f64;
-    let peak = peak_of(&db, step);
-    Some(Spectrum { db, step, peak })
+    let peak = peak_of(&db, step, window);
+    Some(Spectrum {
+        db,
+        step,
+        window,
+        peak,
+    })
 }
 
 /// What the transform of so many samples needs whatever the samples are.
@@ -247,8 +334,9 @@ pub fn spectrum(samples: &[f32], rate: f64) -> Option<Spectrum> {
 /// what the fast transform does in one go.
 struct Transform {
     count: usize,
-    /// The Hann window.
+    /// The weights of the window, and which it is.
     window: Vec<f64>,
+    of: Window,
     /// How many values the fast transforms are of: `count` itself if it is
     /// a power of two.
     size: usize,
@@ -267,23 +355,22 @@ struct Transform {
 }
 
 impl Transform {
-    /// The one for `count` samples. Kept for the next spectrum, which is
-    /// mostly of as many samples.
-    fn of(count: usize) -> Rc<Self> {
+    /// The one for `count` samples weighted with `window`. Kept for the
+    /// next spectrum, which is mostly of as many samples.
+    fn of(count: usize, window: Window) -> Rc<Self> {
         thread_local! {
             static LAST: RefCell<Option<Rc<Transform>>> = const { RefCell::new(None) };
         }
         LAST.with_borrow_mut(|last| match last {
-            Some(transform) if transform.count == count => transform.clone(),
-            _ => last.insert(Rc::new(Self::new(count))).clone(),
+            Some(transform) if transform.count == count && transform.of == window => {
+                transform.clone()
+            }
+            _ => last.insert(Rc::new(Self::new(count, window))).clone(),
         })
     }
 
-    fn new(count: usize) -> Self {
-        let turn = std::f64::consts::TAU / count as f64;
-        let window = (0..count)
-            .map(|i| 0.5 - 0.5 * (i as f64 * turn).cos())
-            .collect();
+    fn new(count: usize, of: Window) -> Self {
+        let window = of.weights(count);
         let size = if count.is_power_of_two() {
             count
         } else {
@@ -302,6 +389,7 @@ impl Transform {
         let mut transform = Self {
             count,
             window,
+            of,
             size,
             turns,
             chirp: Vec::new(),
@@ -436,10 +524,10 @@ fn fft(re: &mut [f64], im: &mut [f64], turns: &[(f64, f64)]) {
 }
 
 /// Frequency in Hz and level of the highest peak of levels `step` Hz apart.
-fn peak_of(db: &[f32], step: f64) -> Option<(f64, f32)> {
+fn peak_of(db: &[f32], step: f64, window: Window) -> Option<(f64, f32)> {
     // The highest bin. A sine between two bins shows in both, lower than it
-    // is: with a Hann window, the ratio of the two tells where between them
-    // it is and how much it lost.
+    // is: the ratio of the two tells where between them it is, by the shape
+    // of the peak the window makes, and how much it lost.
     (1..db.len().saturating_sub(1))
         .max_by(|&a, &b| db[a].total_cmp(&db[b]))
         .filter(|&bin| db[bin] > FLOOR_DB)
@@ -451,13 +539,7 @@ fn peak_of(db: &[f32], step: f64) -> Option<(f64, f32)> {
                 (left, -1.0)
             };
             let ratio = 10f64.powf((next - top) as f64 / 20.0);
-            let shift = ((2.0 * ratio - 1.0) / (ratio + 1.0)).clamp(0.0, 0.5);
-            let angle = std::f64::consts::PI * shift;
-            let lost = if shift > 1e-6 {
-                angle / angle.sin() * (1.0 - shift * shift)
-            } else {
-                1.0
-            };
+            let (shift, lost) = window.between(ratio);
             (
                 (bin as f64 + towards * shift) * step,
                 top + 20.0 * lost.log10() as f32,
@@ -473,6 +555,7 @@ pub struct SpectrumAverage {
     /// The squares of the RMS values of each spectrum, the oldest first.
     powers: VecDeque<Vec<f32>>,
     step: f64,
+    window: Window,
 }
 
 impl SpectrumAverage {
@@ -485,17 +568,25 @@ impl SpectrumAverage {
         self.powers.len()
     }
 
+    /// What the spectra taken were weighted with.
+    pub fn window(&self) -> Window {
+        self.window
+    }
+
     /// Takes one more spectrum and keeps no more than the last `most`. One
-    /// of other frequencies than those before starts the mean anew.
+    /// of other frequencies than those before, or of another window, starts
+    /// the mean anew.
     pub fn add(&mut self, spectrum: &Spectrum, most: usize) {
         let same = self
             .powers
             .back()
-            .is_some_and(|last| last.len() == spectrum.db.len() && self.step == spectrum.step);
+            .is_some_and(|last| last.len() == spectrum.db.len() && self.step == spectrum.step)
+            && self.window == spectrum.window;
         if !same {
             self.powers.clear();
         }
         self.step = spectrum.step;
+        self.window = spectrum.window;
         self.powers.push_back(
             spectrum
                 .db
@@ -519,10 +610,11 @@ impl SpectrumAverage {
                 (10.0 * power.log10()).max(FLOOR_DB)
             })
             .collect();
-        let peak = peak_of(&db, self.step);
+        let peak = peak_of(&db, self.step, self.window);
         Some(Spectrum {
             db,
             step: self.step,
+            window: self.window,
             peak,
         })
     }
@@ -546,12 +638,68 @@ mod tests {
     }
 
     #[test]
+    fn windows() {
+        // 1 V of amplitude, 0.71 V RMS, -3.01 dB, in 1200 samples at 1200
+        // a second: a step of the spectrum is a hertz.
+        let sine = |hz: f64| -> Vec<f32> {
+            (0..1200)
+                .map(|i| (i as f64 * std::f64::consts::TAU * hz / 1200.0).sin() as f32)
+                .collect()
+        };
+        for window in Window::ALL {
+            assert_eq!(Window::from_name(window.name()), Some(window));
+            // On a frequency of the spectrum: there at its level, whatever
+            // the window.
+            let on = spectrum(&sine(200.0), 1200.0, window).unwrap();
+            assert!(
+                (on.db[200] + 3.01).abs() < 0.01,
+                "{window:?} {}",
+                on.db[200]
+            );
+            let (frequency, level) = on.peak.unwrap();
+            assert!((frequency - 200.0).abs() < 0.01, "{window:?} {frequency}");
+            assert!((level + 3.01).abs() < 0.01, "{window:?} {level}");
+
+            // Between two, and a quarter of the way: the peak where it is
+            // and at its level, by the shape of the window.
+            for hz in [200.5, 200.25, 199.8] {
+                let between = spectrum(&sine(hz), 1200.0, window).unwrap();
+                let (frequency, level) = between.peak.unwrap();
+                assert!((frequency - hz).abs() < 0.03, "{window:?} {hz} {frequency}");
+                assert!((level + 3.01).abs() < 0.1, "{window:?} {hz} {level}");
+            }
+        }
+
+        // What they are for: eight steps off a sine between two of them
+        // Hann has far less of it.
+        let level_at = |window: Window, hz: f64, bin: usize| {
+            spectrum(&sine(hz), 1200.0, window).unwrap().db[bin]
+        };
+        assert!((level_at(Window::Hann, 200.5, 200) + 3.01 + 1.42).abs() < 0.02);
+        assert!(level_at(Window::Hann, 200.5, 208) < -65.0);
+        assert!(level_at(Window::Rectangular, 200.5, 208) > -35.0);
+        // A sine the capture holds whole has nothing beside it without one.
+        assert!(level_at(Window::Rectangular, 200.0, 201) < -100.0);
+
+        // The mean of spectra starts anew with another window.
+        let mut average = SpectrumAverage::default();
+        average.add(&spectrum(&sine(200.0), 1200.0, Window::Hann).unwrap(), 4);
+        average.add(&spectrum(&sine(200.0), 1200.0, Window::Hann).unwrap(), 4);
+        average.add(
+            &spectrum(&sine(200.0), 1200.0, Window::Rectangular).unwrap(),
+            4,
+        );
+        assert_eq!(average.count(), 1);
+        assert_eq!(average.spectrum().unwrap().window, Window::Rectangular);
+    }
+
+    #[test]
     fn marker_holds_onto_a_peak() {
         // 2 V of amplitude, 1.41 V RMS, 3 dB, at 60.3 Hz.
         let samples: Vec<f32> = (0..1200)
             .map(|i| 2.0 * (i as f32 * std::f32::consts::TAU * 60.3 / 1000.0).sin())
             .collect();
-        let spectrum = spectrum(&samples, 1000.0).unwrap();
+        let spectrum = spectrum(&samples, 1000.0, Window::Hann).unwrap();
         // A few steps off: the peak, where it is and at its level.
         let (frequency, level) = spectrum.peak_near(58.0, 4).unwrap();
         assert!((frequency - 60.3).abs() < 0.01, "{frequency}");
@@ -608,7 +756,7 @@ mod tests {
         let samples: Vec<f32> = (0..1200)
             .map(|i| 1.0 + 2.0 * (i as f32 * std::f32::consts::TAU * 60.3 / 1000.0).sin())
             .collect();
-        let spectrum = spectrum(&samples, 1000.0).unwrap();
+        let spectrum = spectrum(&samples, 1000.0, Window::Hann).unwrap();
         assert_eq!(spectrum.db.len(), 601);
         assert!((spectrum.step - 1000.0 / 1200.0).abs() < 1e-9);
 
@@ -629,7 +777,7 @@ mod tests {
             let values: Vec<f64> = (0..count)
                 .map(|i| ((i * 7919) % 101) as f64 / 50.0 - 1.0)
                 .collect();
-            let squares = Transform::new(count).squares(&values);
+            let squares = Transform::new(count, Window::Hann).squares(&values);
             assert_eq!(squares.len(), count / 2 + 1);
             let largest = squares.iter().copied().fold(0.0, f64::max);
             for (bin, &square) in squares.iter().enumerate() {
@@ -654,10 +802,10 @@ mod tests {
         let samples: Vec<f32> = (0..1200)
             .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
             .collect();
-        let spectrum = spectrum(&samples, 1000.0).unwrap();
+        let spectrum = spectrum(&samples, 1000.0, Window::Hann).unwrap();
         assert!(spectrum.db[600].abs() < 0.01, "{}", spectrum.db[600]);
         // An odd count has no frequency at half the rate.
-        let odd = super::spectrum(&samples[1..], 1000.0).unwrap();
+        let odd = super::spectrum(&samples[1..], 1000.0, Window::Hann).unwrap();
         assert_eq!(odd.db.len(), 600);
     }
 
@@ -672,8 +820,8 @@ mod tests {
         assert!(average.spectrum().is_none());
 
         // 1 V and 7 V of amplitude: the mean of their powers is that of 5 V.
-        average.add(&spectrum(&sine(1.0), 1000.0).unwrap(), 4);
-        average.add(&spectrum(&sine(7.0), 1000.0).unwrap(), 4);
+        average.add(&spectrum(&sine(1.0), 1000.0, Window::Hann).unwrap(), 4);
+        average.add(&spectrum(&sine(7.0), 1000.0, Window::Hann).unwrap(), 4);
         assert_eq!(average.count(), 2);
         let mean = average.spectrum().unwrap();
         let (frequency, level) = mean.peak.unwrap();
@@ -683,14 +831,14 @@ mod tests {
 
         // No more than the last ones are kept.
         for _ in 0..4 {
-            average.add(&spectrum(&sine(1.0), 1000.0).unwrap(), 4);
+            average.add(&spectrum(&sine(1.0), 1000.0, Window::Hann).unwrap(), 4);
         }
         assert_eq!(average.count(), 4);
         let (_, level) = average.spectrum().unwrap().peak.unwrap();
         assert!((level + 3.01).abs() < 0.02, "{level}");
 
         // Other frequencies: nothing of what was before stays.
-        average.add(&spectrum(&sine(1.0), 2000.0).unwrap(), 4);
+        average.add(&spectrum(&sine(1.0), 2000.0, Window::Hann).unwrap(), 4);
         assert_eq!(average.count(), 1);
         average.clear();
         assert!(average.spectrum().is_none());
@@ -734,8 +882,8 @@ mod tests {
 
     #[test]
     fn spectrum_of_nothing() {
-        assert!(spectrum(&[0.0; 4], 1000.0).is_none());
-        let flat = spectrum(&[1.0; 100], 1000.0).unwrap();
+        assert!(spectrum(&[0.0; 4], 1000.0, Window::Hann).is_none());
+        let flat = spectrum(&[1.0; 100], 1000.0, Window::Hann).unwrap();
         assert!(flat.peak.is_none());
     }
 }

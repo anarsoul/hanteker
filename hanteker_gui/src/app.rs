@@ -9,7 +9,7 @@ use hanteker_lib::models::hantek2xx2::{
     BANDWIDTH_LIMITED_HZ, DmmReading, FirmwarePatch, model_bandwidth_hz,
 };
 
-use crate::analysis::{self, Math, MathOp, Spectrum, SpectrumAverage, Volts};
+use crate::analysis::{self, Math, MathOp, Spectrum, SpectrumAverage, Volts, Window};
 use crate::device::{
     Acquire, AcquireMode, Applied, CaptureRate, Command, DeviceHandle, Event, TestSignal,
 };
@@ -270,6 +270,8 @@ pub struct HantekerApp {
     /// Of how many captures the spectrum shown is the mean: 1 for the last
     /// one alone.
     spectrum_captures: usize,
+    /// What the samples are weighted with for the spectrum.
+    spectrum_window: Window,
     /// How many dB a division of the spectrum is.
     spectrum_db_per_div: f32,
     /// The level at the top of the spectrum, if it was put there: else it
@@ -407,6 +409,7 @@ impl HantekerApp {
             math: MathOp::Off,
             spectrum_of: 1,
             spectrum_captures: 1,
+            spectrum_window: state.spectrum_window,
             spectrum_db_per_div: state.spectrum_db_per_div,
             spectrum_ref: state.spectrum_ref,
             spectrum_top: 0.0,
@@ -974,6 +977,7 @@ impl HantekerApp {
             retain_graded: self.retain_graded,
             measures: self.measures.clone(),
             measures_on: self.measures_on,
+            spectrum_window: self.spectrum_window,
             spectrum_db_per_div: self.spectrum_db_per_div,
             spectrum_ref: self.spectrum_ref,
             spectrum_markers: self.spectrum_markers,
