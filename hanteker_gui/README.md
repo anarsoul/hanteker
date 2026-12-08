@@ -72,13 +72,15 @@ There are keys for what is used most, as long as nothing is being typed in:
 | `←` `→` | Slower or faster time base |
 | `1` `2` | Channel on or off |
 | `M` | The measurements, shown or not |
+| `H` | The histogram, shown or not |
 | `Ctrl+S` | Save as CSV |
 | `Ctrl+P` | Save as PNG |
 
 The size of the window, the cursors, the capture rate, `Retain` with
-`Graded`, what `Measure` has chosen and whether it is shown, the window,
-the scale, the top, the markers and the cursors of the spectrum, and the folder of the
-last file saved are remembered for the next start, in
+`Graded`, `Histogram` with `Log`, what `Measure` has chosen and whether it
+is shown, the window, the scale, the top, the markers and the cursors of
+the spectrum, and the folder of the last file saved are remembered for the
+next start, in
 `hanteker/gui.conf` where the settings of programs are kept: `~/.config` on
 Linux.
 
@@ -127,6 +129,17 @@ how many traces the red end stands for: 16 at least, so that a few captures
 are not called often. Traces that fade count for less as they do.
 
 ![The PDM stream of the first picture with Graded: the edges of the short pulses warm, the rare low level in the middle violet](screenshots/graded.png)
+
+`Histogram` shows how often each trace is at each level, as bars in a strip
+right of the screen, at the levels of the screen: the levels a signal has,
+how wide each is with its noise, and between which the trigger is to be. It
+is gathered over the captures until `Clear`, or until the settings change,
+and of what is between the time cursors if they are on. A row below tells
+of how many captures it is, and the mean and the spread of each trace, as
+volts. With `Log` the bars are by the logarithm of how often, five decades
+of it, so that a level taken once in a thousand samples shows next to the
+usual ones. The samples have 25 levels to the division, and each has a bar
+of its own.
 
 The device does not filter before it samples, and for a slow time base it
 takes every so-manieth sample and leaves the others out. What a signal has

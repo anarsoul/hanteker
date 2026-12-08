@@ -29,6 +29,9 @@ pub struct State {
     /// Whether the measurements are shown, or leave their room to the
     /// screen.
     pub measures_on: bool,
+    /// The histogram of the levels, and whether by its logarithm.
+    pub histogram_on: bool,
+    pub histogram_log: bool,
     /// What the samples are weighted with for the spectrum.
     pub spectrum_window: Window,
     /// How many dB a division of the spectrum is.
@@ -55,6 +58,8 @@ impl Default for State {
             retain_graded: false,
             measures: Measure::DEFAULT.to_vec(),
             measures_on: true,
+            histogram_on: false,
+            histogram_log: true,
             spectrum_window: Window::Hann,
             spectrum_db_per_div: 10.0,
             spectrum_ref: None,
@@ -94,6 +99,8 @@ impl State {
                 "retain" => state.retain = Retain::from_name(value).unwrap_or(state.retain),
                 "retain_graded" => state.retain_graded = value == "true",
                 "measures_on" => state.measures_on = value != "false",
+                "histogram" => state.histogram_on = value == "true",
+                "histogram_log" => state.histogram_log = value != "false",
                 "spectrum_window" => {
                     state.spectrum_window =
                         Window::from_name(value).unwrap_or(state.spectrum_window)
@@ -158,6 +165,8 @@ impl State {
         let measures: Vec<&str> = self.measures.iter().map(|measure| measure.name()).collect();
         text += &format!("measures={}\n", measures.join(","));
         text += &format!("measures_on={}\n", self.measures_on);
+        text += &format!("histogram={}\n", self.histogram_on);
+        text += &format!("histogram_log={}\n", self.histogram_log);
         text += &format!("spectrum_window={}\n", self.spectrum_window.name());
         text += &format!("spectrum_db_per_div={}\n", self.spectrum_db_per_div);
         if let Some(top) = self.spectrum_ref {
@@ -231,6 +240,8 @@ mod tests {
             retain_graded: true,
             measures: vec![Measure::Vpp, Measure::Duty],
             measures_on: false,
+            histogram_on: true,
+            histogram_log: false,
             spectrum_window: Window::Rectangular,
             spectrum_db_per_div: 20.0,
             spectrum_ref: Some(-15.0),
