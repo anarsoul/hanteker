@@ -187,6 +187,17 @@ the window is too narrow for all the columns the table goes on below.
 `Measure`, in the row below the table, chooses which of them it has. The
 box before it, and the key `M`, fold the table away and leave its room to
 the screen.
+`RMS` is of all of the signal, `AC RMS` of what it changes by, its mean
+taken off, as a multimeter set to AC has it; both are of the whole periods
+on the screen if there are any.
+`+Width` and `-Width` are how long the signal is above and below the
+middle between its least and its most in a period.
+`Rise` and `Fall` are how long an edge takes from 10 % to 90 % of the way
+between the base and the top, the levels the signal is at most often, and
+back: the mean of the edges on the screen, of the curve where `Smooth`
+draws one. An edge of less than two samples is told as less than them: at
+the fastest time bases that is 8 ns, and an edge the device shows in 5 ns
+is its own, 70 MHz of bandwidth being that.
 They change three times a second, to be read: each is the mean of the
 captures shown since the last change. A change of the settings shows the
 new values at once; after one of the time base, a scale or a probe there are

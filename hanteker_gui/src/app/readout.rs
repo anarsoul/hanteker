@@ -29,6 +29,9 @@ const WIDEST_HZ: &str = "888.888 kHz";
 
 const WIDEST_SECS: &str = "888.888 ms";
 
+/// Of an edge that is too fast to measure.
+const WIDEST_EDGE: &str = "< 888.888 ns";
+
 /// In place of a measurement there is none of.
 const NO_VALUE: &str = "—";
 
@@ -44,41 +47,75 @@ const READOUT_GAP: f32 = 12.0;
 fn widest(measure: Measure) -> &'static str {
     match measure {
         Measure::Vpp => WIDEST_CLIPPED,
-        Measure::Rms => WIDEST_VOLTS_POSITIVE,
+        Measure::Rms | Measure::AcRms => WIDEST_VOLTS_POSITIVE,
         Measure::Mean | Measure::Min | Measure::Max => WIDEST_VOLTS,
         Measure::Freq => WIDEST_HZ,
-        Measure::Period => WIDEST_SECS,
+        Measure::Period | Measure::HighWidth | Measure::LowWidth => WIDEST_SECS,
         Measure::Duty => "100.0 %",
+        Measure::Rise | Measure::Fall => WIDEST_EDGE,
     }
 }
 
-/// The text of a measurement of a row, if it has a value.
-fn measured(measure: Measure, values: &[Option<f64>]) -> Option<String> {
+/// The text of a measurement of a row, if it has a value, of a trace with
+/// a sample every `secs_per_sample`.
+fn measured(measure: Measure, values: &[Option<f64>], secs_per_sample: f64) -> Option<String> {
     let volts = |value: Value| value.of(values).map(|v| format_volts(v as f32));
+    // What took less than two samples was not measured: the samples are
+    // too far apart to tell.
+    let edge = |value: Value| {
+        let least = 2.0 * secs_per_sample;
+        value.of(values).map(|secs| {
+            if secs < least {
+                format!("< {}", format_si(least, "s"))
+            } else {
+                format_si(secs, "s")
+            }
+        })
+    };
     let period = Value::Period.of(values);
+    let duty = Value::Duty.of(values);
     match measure {
         Measure::Vpp => volts(Value::Pp),
         Measure::Mean => volts(Value::Mean),
         Measure::Min => volts(Value::Min),
         Measure::Max => volts(Value::Max),
         Measure::Rms => volts(Value::Rms),
+        Measure::AcRms => volts(Value::AcRms),
         // Of the mean period: the mean of frequencies is not the
         // frequency of it.
         Measure::Freq => period.map(|period| format_si(1.0 / period, "Hz")),
         Measure::Period => period.map(|period| format_si(period, "s")),
-        Measure::Duty => Value::Duty
-            .of(values)
-            .map(|duty| format!("{:.1} %", duty * 100.0)),
+        Measure::Duty => duty.map(|duty| format!("{:.1} %", duty * 100.0)),
+        Measure::HighWidth => period
+            .zip(duty)
+            .map(|(period, duty)| format_si(period * duty, "s")),
+        Measure::LowWidth => period
+            .zip(duty)
+            .map(|(period, duty)| format_si(period * (1.0 - duty), "s")),
+        Measure::Rise => edge(Value::Rise),
+        Measure::Fall => edge(Value::Fall),
     }
 }
 
 /// Why a measurement of a row has no value, if it is known.
 fn needs(measure: Measure, values: &[Option<f64>]) -> Option<&'static str> {
     match measure {
-        Measure::Freq | Measure::Period | Measure::Duty => Value::Period
+        Measure::Freq
+        | Measure::Period
+        | Measure::Duty
+        | Measure::HighWidth
+        | Measure::LowWidth => Value::Period
             .of(values)
             .is_none()
             .then_some("Needs at least one whole period of the signal on the screen."),
+        Measure::Rise => Value::Rise
+            .of(values)
+            .is_none()
+            .then_some("Needs a rising edge on the screen, from base to top."),
+        Measure::Fall => Value::Fall
+            .of(values)
+            .is_none()
+            .then_some("Needs a falling edge on the screen, from top to base."),
         _ => None,
     }
 }
@@ -124,6 +161,7 @@ impl HantekerApp {
                 |channel| self.volts_of(channel),
                 self.settings.time_scale.secs_per_div(),
                 math,
+                self.smooth,
             ));
             self.readout_of = Some(of);
         }
@@ -313,6 +351,9 @@ impl HantekerApp {
                     if clipped {
                         name.on_hover_text(CLIPPED_HINT);
                     }
+                    let secs_per_sample = self.trace_of(row).map_or(1.0, |trace| {
+                        self.settings.time_scale.secs_per_div() / trace.per_div as f64
+                    });
                     for idx in block.clone() {
                         let measure = self.measures[idx];
                         let width = table.columns[idx];
@@ -327,10 +368,11 @@ impl HantekerApp {
                             cell(ui, width, value, color_of(measure));
                             continue;
                         }
-                        let value = measured(measure, values).map(|value| match measure {
-                            Measure::Vpp if clipped => format!("> {value}"),
-                            _ => value,
-                        });
+                        let value =
+                            measured(measure, values, secs_per_sample).map(|value| match measure {
+                                Measure::Vpp if clipped => format!("> {value}"),
+                                _ => value,
+                            });
                         let value = value.as_deref().unwrap_or(NO_VALUE);
                         let response = cell(ui, width, value, color_of(measure));
                         if let Some(needs) = needs(measure, values) {
@@ -367,5 +409,41 @@ impl HantekerApp {
         })
         .response
         .on_hover_text("What is measured of each trace.");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn widths_of_a_period() {
+        // 2 ms, high a quarter of it.
+        let mut values = vec![None; 10];
+        values[Value::Period as usize] = Some(2e-3);
+        values[Value::Duty as usize] = Some(0.25);
+        let told = |measure| measured(measure, &values, 1e-6).unwrap();
+        assert_eq!(told(Measure::HighWidth), "500.0 µs");
+        assert_eq!(told(Measure::LowWidth), "1.500 ms");
+        assert_eq!(told(Measure::Freq), "500.0 Hz");
+        // Without a period, none of them, and the reason.
+        let none = vec![None; 10];
+        assert_eq!(measured(Measure::HighWidth, &none, 1e-6), None);
+        assert!(needs(Measure::LowWidth, &none).is_some());
+        assert!(needs(Measure::LowWidth, &values).is_none());
+    }
+
+    #[test]
+    fn edges_as_they_are_told() {
+        // A sample every 4 ns: what took less than 8 ns was not measured.
+        let mut values = vec![None; 10];
+        values[Value::Rise as usize] = Some(5e-9);
+        values[Value::Fall as usize] = Some(20e-9);
+        let told = |measure| measured(measure, &values, 4e-9).unwrap();
+        assert_eq!(told(Measure::Rise), "< 8.000 ns");
+        assert_eq!(told(Measure::Fall), "20.00 ns");
+        assert!(told(Measure::Rise).len() <= WIDEST_EDGE.len());
+        assert!(needs(Measure::Rise, &values).is_none());
+        assert!(needs(Measure::Rise, &[]).is_some());
     }
 }
