@@ -37,6 +37,10 @@ captures, go back to `Stock`. The device is told so only while `Run` is on.
 
 ![The multimeter: a reading with minimum, maximum and average](screenshots/multimeter.png)
 
+With no device, after `Disconnect` or when it is gone, the last capture
+stays on the screen, its traces dim: it is not of anything that still
+comes in.
+
 The device is unlocked when the program ends, also if it is ended with a
 signal, by Ctrl-C or by its terminal being closed. If it gets killed in a way
 it can do nothing about, the device stays locked: connecting once more

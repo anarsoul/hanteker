@@ -1269,6 +1269,7 @@ impl HantekerApp {
                         caption: &caption,
                         state: &state,
                         state_color,
+                        stale: !self.connected(),
                     },
                 );
 
@@ -1488,6 +1489,16 @@ impl HantekerApp {
         }
     }
 
+    /// The colour of a trace as it is drawn: dim with no device, which
+    /// the capture on the screen is then not of any more.
+    fn live(&self, color: Color32) -> Color32 {
+        if self.connected() {
+            color
+        } else {
+            screen::stale(color)
+        }
+    }
+
     fn trace_of(&self, channel: usize) -> Option<&Trace> {
         self.traces.iter().find(|trace| trace.channel == channel)
     }
@@ -1516,7 +1527,7 @@ impl HantekerApp {
                 (&x.divs, &y.divs)
             };
             lines.push(GraphLine {
-                color: CHANNEL_COLORS[1],
+                color: self.live(CHANNEL_COLORS[1]),
                 points: x
                     .iter()
                     .zip(y)
