@@ -7,6 +7,28 @@ for Linux, Mac and Windows: scope, multimeter and generator, over USB.
 - `hanteker_cli`: a command line tool to set, read and capture.
 - `hanteker_lib`: the library both are made with.
 
+### Getting it
+
+[Releases](https://github.com/hkoosha/hanteker/releases) have the programs
+built for each system:
+
+| File | For |
+| --- | --- |
+| `hanteker-<version>-linux-x86_64.tar.gz` | Linux on x86_64, with glibc 2.35 or newer: Ubuntu 22.04, Debian 12 and later |
+| `hanteker_gui-<version>-windows-x86_64.exe`, `hanteker_cli-<version>-windows-x86_64.exe` | Windows on x86_64 |
+| `hanteker-<version>-macos-arm64.zip` | macOS 11 or newer on Apple silicon: `Hanteker.app` and `hanteker_cli` |
+| `hanteker-<version>-macos-x86_64.zip` | macOS 11 or newer on Intel: the same |
+
+What changed is in [CHANGELOG.md](CHANGELOG.md).
+
+On macOS, `Hanteker.app` is not signed by a developer Apple knows, so a
+downloaded one has to be let out of quarantine:
+
+    xattr -dr com.apple.quarantine Hanteker.app
+
+The options, such as `--version`, are of the program in it:
+`Hanteker.app/Contents/MacOS/hanteker_gui --version`.
+
 ### Building
 
     cargo run --release -p hanteker_gui

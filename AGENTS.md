@@ -44,8 +44,9 @@ A cargo workspace of three crates, edition 2024, all of the same version.
   takes `--connect`, `--run`, `--virtual` and the other arguments, sets up the log, to
   a file with `--log`, and with `--fallback-adapter`, or once wgpu failed
   with the adapter it took, has wgpu take an adapter that is no GPU.
-  `assets/`: the icon, as SVG and made from it as PNG and ICO, and the
-  desktop entry for Linux. `build.rs` puts the icon into the Windows binary
+  `assets/`: the icon, as SVG and made from it as PNG, ICO and ICNS, the
+  desktop entry for Linux, and `Info.plist` of `Hanteker.app`, which the
+  CI makes for macOS. `build.rs` puts the icon into the Windows binary
   and makes `VERSION` of what `git describe` says.
 - `device.rs`: the worker thread. It alone owns the USB device; the UI sends
   it `Command`s and gets `Event`s over channels, and never blocks on USB.
@@ -178,3 +179,14 @@ one: say so when a change was not tried on hardware.
   `CLI: ...`. One change, one commit, each building and passing its tests.
 - New dependencies need a reason. Versions in the three `Cargo.toml` stay
   the same.
+- What a user sees of a change gets a line in `CHANGELOG.md`, under
+  `Unreleased`.
+
+## Releases
+
+A tag `v` and the version of the three `Cargo.toml`, `v0.6.0`, has the CI
+make a release of what it built, once all its checks passed, with the
+section of that version in `CHANGELOG.md` as its notes: no section, no
+release. A tag with something after the version, `v0.6.0-rc1`, makes a
+pre-release, with the notes of `Unreleased` while the version has none:
+for trying it, in a fork too.
