@@ -7,7 +7,7 @@ use eframe::egui::{self, Color32};
 use crate::analysis::{Math, MathOp};
 use crate::format::format_si;
 use crate::screen::{Graph, GraphLine, MATH_CHANNEL, Trace};
-use crate::settings::{H_DIVS, V_DIVS};
+use crate::settings::{H_DIVS, Settings, V_DIVS};
 use crate::{analysis, screen};
 
 use super::HantekerApp;
@@ -29,6 +29,41 @@ pub(super) fn spectrum_captures_label(captures: usize) -> String {
         0 | 1 => "Off".to_owned(),
         captures => format!("{captures} captures"),
     }
+}
+
+/// What the peak of a spectrum and the readings of its markers are of,
+/// whatever the capture: the settings, what the spectrum is made of, of
+/// how many captures it is the mean, and where the markers are if they
+/// are on.
+#[derive(Clone, PartialEq)]
+pub(super) struct PeakOf {
+    settings: Settings,
+    made_of: SpectrumOf,
+    captures: usize,
+    markers: Option<Option<[f64; 2]>>,
+}
+
+/// How far a marker of the spectrum reaches for a peak, in points.
+const MARKER_REACH: f64 = 4.0;
+
+/// What the markers of the spectrum read, as told: frequency and level in
+/// `unit`; the levels of its cursors; and the frequencies the markers are
+/// at while they follow the peak, for `To peak` to leave them there.
+#[derive(Default)]
+pub(super) struct SpectrumMarks {
+    pub(super) markers: [Option<(f64, f64)>; 2],
+    pub(super) following: Option<[f64; 2]>,
+    pub(super) levels: Option<[f32; 2]>,
+    pub(super) unit: &'static str,
+}
+
+/// Where the cursors of levels are until they are put somewhere, with
+/// `bottom` at the bottom of the graph.
+fn levels_unplaced(bottom: f32, db_per_div: f32) -> [f32; 2] {
+    [
+        bottom + (V_DIVS - 2.0) * db_per_div,
+        bottom + (V_DIVS - 5.0) * db_per_div,
+    ]
 }
 
 impl HantekerApp {
@@ -112,6 +147,13 @@ impl HantekerApp {
         // The unit of the levels, what the spectrum is of and its peak.
         let mut peak = None;
         let mut drawn_top = None;
+        // Where the markers and the cursors of levels are on the graph, and
+        // what each marker reads there; the span and the bottom of it.
+        let mut markers = None;
+        let mut marked = [None; 2];
+        let mut readings = [None; 2];
+        let mut cursors_level = None;
+        let mut graph = None;
         if let (Some((trace, per_div, unit)), Some(spectrum)) = (source, &spectrum) {
             let name = if trace.channel == MATH_CHANNEL {
                 "Math".to_owned()
@@ -173,6 +215,34 @@ impl HantekerApp {
             if let Some((frequency, level)) = spectrum.peak {
                 mark = Some([x_of(frequency), y_of(level)]);
             }
+            // Markers not put anywhere are on the peak and on twice its
+            // frequency, where its second harmonic is.
+            let unplaced = match spectrum.peak {
+                Some((frequency, _)) => [frequency, (2.0 * frequency).min(span)],
+                None => [span / 4.0, span / 2.0],
+            };
+            graph = Some((span, bottom, unplaced));
+            if self.cursors_time_on {
+                let places = self.spectrum_markers.unwrap_or(unplaced);
+                // A marker holds onto the highest level within a few
+                // points of it.
+                let points_per_div = (size.x - 70.0).max(1.0) / H_DIVS;
+                for (idx, place) in places.into_iter().enumerate() {
+                    let at = place.clamp(0.0, span);
+                    let apart = (x_of(at + spectrum.step) - x_of(at)) * points_per_div;
+                    let reach = (MARKER_REACH / apart as f64).floor() as usize;
+                    readings[idx] = spectrum.peak_near(at, reach);
+                    marked[idx] = readings[idx]
+                        .map(|(frequency, level)| [x_of(frequency), y_of(level).max(0.0)]);
+                }
+                markers = Some(places.map(|place| x_of(place.min(span))));
+            }
+            if self.cursors_level_on {
+                let levels = self
+                    .spectrum_levels
+                    .unwrap_or(levels_unplaced(bottom, db_per_div));
+                cursors_level = Some(levels.map(|level| (level - bottom) / db_per_div));
+            }
             let made_of = (trace.channel, per_div.to_bits(), self.math);
             peak = Some((db, made_of, spectrum.peak));
         }
@@ -186,40 +256,52 @@ impl HantekerApp {
 
         // Told as the measurements are, three times a second: the mark on
         // the graph stays with the line drawn.
-        let told =
-            peak.and_then(|(db, made_of, peak)| {
-                let of = (
-                    self.captures,
-                    self.settings.clone(),
+        let told = peak.and_then(|(db, made_of, peak)| {
+            let of = (
+                self.captures,
+                PeakOf {
+                    settings: self.settings.clone(),
                     made_of,
-                    self.spectrum_captures,
-                );
-                if self.peak_readout_of.as_ref() != Some(&of) {
-                    if self.peak_readout_of.as_ref().is_none_or(
-                        |(_, settings, made_of, captures)| {
-                            (settings, made_of, captures) != (&of.1, &of.2, &of.3)
-                        },
-                    ) {
-                        self.peak_readout.clear();
-                    }
-                    let values = match peak {
-                        Some((frequency, level)) => vec![Some(frequency), Some(level as f64)],
-                        None => vec![None, None],
-                    };
-                    self.peak_readout.add(vec![(made_of.0, values)]);
-                    self.peak_readout_of = Some(of);
+                    captures: self.spectrum_captures,
+                    markers: self.cursors_time_on.then_some(self.spectrum_markers),
+                },
+            );
+            if self.peak_readout_of.as_ref() != Some(&of) {
+                if self
+                    .peak_readout_of
+                    .as_ref()
+                    .is_none_or(|(_, peak_of)| *peak_of != of.1)
+                {
+                    self.peak_readout.clear();
                 }
-                if let Some(due) = self.peak_readout.update(Instant::now()) {
-                    ui.ctx().request_repaint_after(due);
-                }
-                let values = self.peak_readout.row(made_of.0)?;
-                Some(format!(
-                    "Peak {}   {:.1} {}",
-                    format_si(values[0]?, "Hz"),
-                    values[1]?,
-                    db
-                ))
-            });
+                // The peak, then what each marker reads.
+                let values = [peak, readings[0], readings[1]]
+                    .into_iter()
+                    .flat_map(|reading| match reading {
+                        Some((frequency, level)) => [Some(frequency), Some(level as f64)],
+                        None => [None, None],
+                    })
+                    .collect();
+                self.peak_readout.add(vec![(made_of.0, values)]);
+                self.peak_readout_of = Some(of);
+            }
+            if let Some(due) = self.peak_readout.update(Instant::now()) {
+                ui.ctx().request_repaint_after(due);
+            }
+            let values = self.peak_readout.row(made_of.0)?;
+            let reads = |at: usize| {
+                self.cursors_time_on
+                    .then_some((values[at]?, values[at + 1]?))
+            };
+            self.spectrum_marks.markers = [reads(2), reads(4)];
+            self.spectrum_marks.unit = db;
+            Some(format!(
+                "Peak {}   {:.1} {}",
+                format_si(values[0]?, "Hz"),
+                values[1]?,
+                db
+            ))
+        });
 
         let action = screen::show_graph(
             ui,
@@ -239,8 +321,38 @@ impl HantekerApp {
                 state,
                 state_color,
                 levels_movable: !lines.is_empty(),
+                markers,
+                marked,
+                cursors_level,
             },
         );
+        if told.is_none() {
+            self.spectrum_marks.markers = [None, None];
+        }
+        self.spectrum_marks.following = graph.map(|(_, _, unplaced)| unplaced);
+        self.spectrum_marks.levels = cursors_level.and_then(|_| {
+            let (_, bottom, _) = graph?;
+            Some(
+                self.spectrum_levels
+                    .unwrap_or(levels_unplaced(bottom, db_per_div)),
+            )
+        });
+        // Dragged: put where they were dragged to, and the other where it
+        // is shown.
+        if let Some((span, bottom, unplaced)) = graph {
+            if let Some((idx, div)) = action.marker {
+                let mut places = self.spectrum_markers.unwrap_or(unplaced);
+                places[idx] = (div / H_DIVS) as f64 * span;
+                self.spectrum_markers = Some(places);
+            }
+            if let Some((idx, div)) = action.cursor_level {
+                let mut levels = self
+                    .spectrum_levels
+                    .unwrap_or(levels_unplaced(bottom, db_per_div));
+                levels[idx] = bottom + div * db_per_div;
+                self.spectrum_levels = Some(levels);
+            }
+        }
         // The levels are dragged in steps of a division, from where they
         // were when that began; a double click has them fit the trace.
         match action.levels {
@@ -312,6 +424,51 @@ impl HantekerApp {
                     .custom_parser(|text| text.trim().parse().ok()),
             )
             .on_hover_text(hint);
+        }
+    }
+
+    /// What the markers of the spectrum read, and how far apart they are.
+    pub(super) fn marker_readout(&mut self, ui: &mut egui::Ui) {
+        let marks = &self.spectrum_marks;
+        let unit = marks.unit;
+        for (idx, reading) in marks.markers.iter().enumerate() {
+            match reading {
+                Some((frequency, level)) => ui.label(format!(
+                    "M{} {}  {level:.1} {unit}",
+                    idx + 1,
+                    format_si(*frequency, "Hz")
+                )),
+                None => ui.weak(format!("M{} —", idx + 1)),
+            };
+            ui.separator();
+        }
+        if let [Some((f1, l1)), Some((f2, l2))] = marks.markers {
+            ui.label(format!("Δf {}", format_si(f2 - f1, "Hz")));
+            ui.separator();
+            ui.label(format!("ΔL {:.1} dB", l2 - l1));
+            ui.separator();
+        }
+        // Pressed while the markers follow the peak. Dragging one puts
+        // them somewhere, and so releases it.
+        let follows = self.spectrum_markers.is_none();
+        if ui
+            .add_enabled(
+                // With no spectrum there is nowhere to leave them.
+                !follows || self.spectrum_marks.following.is_some(),
+                egui::Button::new("To peak").selected(follows),
+            )
+            .on_hover_text(
+                "While pressed, M1 is on the highest peak and M2 on twice its \
+                 frequency, its second harmonic, and they stay with them. Released, \
+                 they stay where they are. Dragging a marker releases it.",
+            )
+            .clicked()
+        {
+            self.spectrum_markers = if follows {
+                self.spectrum_marks.following
+            } else {
+                None
+            };
         }
     }
 }

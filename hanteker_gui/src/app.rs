@@ -31,7 +31,7 @@ mod readout;
 mod spectrum;
 
 pub use spectrum::SPECTRUM_DB_PER_DIV;
-use spectrum::SpectrumOf;
+use spectrum::{PeakOf, SpectrumMarks, SpectrumOf};
 
 const OK_COLOR: Color32 = Color32::from_rgb(0x4c, 0xc3, 0x6a);
 const WARN_COLOR: Color32 = Color32::from_rgb(0xe0, 0xa0, 0x30);
@@ -204,7 +204,14 @@ pub struct HantekerApp {
     /// was of: the channel, its volts to the division, the math and of how
     /// many captures it is the mean.
     peak_readout: measure::Readout,
-    peak_readout_of: Option<(u64, Settings, SpectrumOf, usize)>,
+    peak_readout_of: Option<(u64, PeakOf)>,
+    /// Where the markers of the spectrum were put, in Hz: on the highest
+    /// peak and twice its frequency until then.
+    spectrum_markers: Option<[f64; 2]>,
+    /// Where its cursors of levels were put, in its unit.
+    spectrum_levels: Option<[f32; 2]>,
+    /// What both read, for the rows of the cursors.
+    spectrum_marks: SpectrumMarks,
     error: Option<String>,
     /// What went well, for the status bar.
     notice: Option<String>,
@@ -381,6 +388,9 @@ impl HantekerApp {
             readout_of: None,
             peak_readout: measure::Readout::default(),
             peak_readout_of: None,
+            spectrum_markers: state.spectrum_markers,
+            spectrum_levels: state.spectrum_levels,
+            spectrum_marks: SpectrumMarks::default(),
             cursors_time_on: state.cursors_time_on,
             cursors_time: state.cursors_time,
             cursors_level_on: state.cursors_level_on,
@@ -966,6 +976,8 @@ impl HantekerApp {
             measures_on: self.measures_on,
             spectrum_db_per_div: self.spectrum_db_per_div,
             spectrum_ref: self.spectrum_ref,
+            spectrum_markers: self.spectrum_markers,
+            spectrum_levels: self.spectrum_levels,
         }
     }
 
@@ -1585,6 +1597,9 @@ impl HantekerApp {
                 state,
                 state_color,
                 levels_movable: false,
+                markers: None,
+                marked: [None; 2],
+                cursors_level: None,
             },
         );
     }
@@ -1657,7 +1672,23 @@ impl HantekerApp {
     fn cursor_readout(&mut self, ui: &mut egui::Ui) {
         let name = |text: &str| RichText::new(text).color(screen::CURSOR_COLOR);
 
+        // On the spectrum the cursors of times are markers of frequencies,
+        // and those of volts are of its levels.
+        let spectrum = self.view == View::Spectrum;
         ui.horizontal(|ui| {
+            if spectrum {
+                ui.checkbox(&mut self.cursors_time_on, name("Markers"))
+                    .on_hover_text(
+                        "Two markers to drag along the spectrum, on the highest peak and \
+                         twice its frequency until then. Each reads the frequency and the \
+                         level of the highest point within a few points of it: it holds \
+                         onto a peak it is near.",
+                    );
+                if self.cursors_time_on {
+                    self.marker_readout(ui);
+                }
+                return;
+            }
             ui.checkbox(&mut self.cursors_time_on, name("Time cursors"))
                 .on_hover_text(
                     "Two cursors to drag on the screen. Times are from the trigger point.",
@@ -1682,6 +1713,21 @@ impl HantekerApp {
         });
 
         ui.horizontal(|ui| {
+            if spectrum {
+                ui.checkbox(&mut self.cursors_level_on, name("Level cursors"))
+                    .on_hover_text("Two cursors to drag on the spectrum, read in its unit.");
+                let marks = &self.spectrum_marks;
+                if self.cursors_level_on
+                    && let Some([y1, y2]) = marks.levels
+                {
+                    ui.label(format!("Y1 {y1:.1} {}", marks.unit));
+                    ui.separator();
+                    ui.label(format!("Y2 {y2:.1} {}", marks.unit));
+                    ui.separator();
+                    ui.label(format!("ΔY {:.1} dB", y2 - y1));
+                }
+                return;
+            }
             ui.checkbox(&mut self.cursors_level_on, name("Voltage cursors"))
                 .on_hover_text(
                     "Two cursors to drag on the screen, read in the scale of each channel.",
