@@ -13,10 +13,13 @@ mod screen;
 mod settings;
 mod state;
 
-const USAGE: &str = "Usage: hanteker_gui [--connect | --run] [--log FILE] [--fallback-adapter]
+const USAGE: &str = "Usage: hanteker_gui [--connect | --run] [--virtual] [--log FILE]
+                    [--fallback-adapter]
 
   --connect           connect to the device at the start
   --run               connect, and capture
+  --virtual           connect to a device made in the program, with
+                      signals made in it: no device is needed
   --log FILE          write the log to FILE, made anew
   --fallback-adapter  draw without the GPU, with a software adapter, as
                       is done when the GPU fails
@@ -154,11 +157,16 @@ fn main() -> eframe::Result {
     let mut start = app::Start::Idle;
     let mut log = None;
     let mut fallback = false;
+    let mut virtual_device = false;
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--connect" => start = start.max(app::Start::Connect),
             "--run" => start = app::Start::Run,
+            "--virtual" => {
+                virtual_device = true;
+                start = start.max(app::Start::Connect);
+            }
             "--log" => match arguments.next() {
                 Some(path) => log = Some(path),
                 None => refuse("--log: of no file"),
@@ -187,7 +195,14 @@ fn main() -> eframe::Result {
         eframe::run_native(
             "Hanteker",
             options(&state, fallback),
-            Box::new(move |cc| Ok(Box::new(app::HantekerApp::new(cc, state, start)))),
+            Box::new(move |cc| {
+                Ok(Box::new(app::HantekerApp::new(
+                    cc,
+                    state,
+                    start,
+                    virtual_device,
+                )))
+            }),
         )
     };
     let result = run(fallback);

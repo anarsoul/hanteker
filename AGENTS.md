@@ -41,7 +41,7 @@ A cargo workspace of three crates, edition 2024, all of the same version.
 ### hanteker_gui
 
 - `main.rs`: starts eframe with the remembered window size and the icon,
-  takes `--connect`, `--run` and the other arguments, sets up the log, to
+  takes `--connect`, `--run`, `--virtual` and the other arguments, sets up the log, to
   a file with `--log`, and with `--fallback-adapter`, or once wgpu failed
   with the adapter it took, has wgpu take an adapter that is no GPU.
   `assets/`: the icon, as SVG and made from it as PNG and ICO, and the
@@ -50,7 +50,8 @@ A cargo workspace of three crates, edition 2024, all of the same version.
 - `device.rs`: the worker thread. It alone owns the USB device; the UI sends
   it `Command`s and gets `Event`s over channels, and never blocks on USB.
   Locks the device while it captures, drops captures that are of other
-  channels than asked for, unlocks it on `Quit`.
+  channels than asked for, unlocks it on `Quit`. Connects to the virtual
+  device of the library as well, which its tests use.
 - `settings.rs`: `Settings` and `AwgSettings`, what the controls show. `diff`
   against what was applied gives the `Action`s for the worker; what is read
   from the device is taken over here. The settings of the scope as
@@ -159,7 +160,7 @@ one: say so when a change was not tried on hardware.
   ones in `hantek2xx2_codes.rs` are known; anything else is to be understood
   first, from the firmware or from captures of the vendor's program.
 - The GUI can be looked at without a device and without a display, under
-  `xvfb-run`.
+  `xvfb-run`, and with `--virtual` it has a device that is none.
 
 ## Conventions
 
