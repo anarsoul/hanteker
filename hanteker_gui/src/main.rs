@@ -4,6 +4,7 @@ mod analysis;
 mod app;
 mod device;
 mod export;
+mod format;
 mod measure;
 mod retain;
 mod screen;
