@@ -277,6 +277,8 @@ pub struct HantekerApp {
     /// What the wheel of the mouse turns where the pointer is, as the
     /// screen that was drawn tells it, and what is left of its turning.
     turned: Option<Turned>,
+    /// The window that tells the keys and what the mouse does is shown.
+    help: bool,
     wheel: Wheel,
     view: View,
     math: MathOp,
@@ -425,6 +427,7 @@ impl HantekerApp {
             histogram_on: state.histogram_on,
             histogram_log: state.histogram_log,
             turned: None,
+            help: false,
             wheel: Wheel::default(),
             view: View::Time,
             math: MathOp::Off,
@@ -873,32 +876,69 @@ impl HantekerApp {
                     .on_hover_text("Channel 2 over channel 1.");
                 ui.selectable_value(&mut self.view, View::Spectrum, "Spectrum")
                     .on_hover_text("The levels of the frequencies in the capture.");
-
-                // What keeps, away from what captures: from the right, so
-                // in reverse.
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_enabled_ui(self.can_export(), |ui| {
-                        if ui
-                            .button("PNG")
-                            .on_hover_text("Saves a picture of the screen. Ctrl+P")
-                            .clicked()
-                        {
-                            self.export_png(ui.ctx());
-                        }
-                        if ui
-                            .button("CSV")
-                            .on_hover_text(
-                                "Saves the samples on the screen: the time from the trigger \
-                                 point and the volts of each channel. Ctrl+S",
-                            )
-                            .clicked()
-                        {
-                            self.export_csv(ui.ctx());
-                        }
-                    });
-                });
             }
+
+            // What keeps, away from what captures: from the right, so in
+            // reverse.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(egui::Button::new("?").selected(self.help))
+                    .on_hover_text("The keys, and what the mouse does. ? or F1")
+                    .clicked()
+                {
+                    self.help = !self.help;
+                }
+                if !scope {
+                    return;
+                }
+                ui.add_enabled_ui(self.can_export(), |ui| {
+                    if ui
+                        .button("PNG")
+                        .on_hover_text("Saves a picture of the screen. Ctrl+P")
+                        .clicked()
+                    {
+                        self.export_png(ui.ctx());
+                    }
+                    if ui
+                        .button("CSV")
+                        .on_hover_text(
+                            "Saves the samples on the screen: the time from the trigger \
+                             point and the volts of each channel. Ctrl+S",
+                        )
+                        .clicked()
+                    {
+                        self.export_csv(ui.ctx());
+                    }
+                });
+            });
         });
+    }
+
+    /// The keys and what the mouse does, in a window of its own.
+    fn help_window(&mut self, ctx: &egui::Context) {
+        let rows = |ui: &mut egui::Ui, id: &str, rows: &[(&str, &str)]| {
+            egui::Grid::new(id)
+                .num_columns(2)
+                .spacing([16.0, 4.0])
+                .show(ui, |ui| {
+                    for (what, does) in rows {
+                        ui.label(RichText::new(*what).strong());
+                        ui.label(*does);
+                        ui.end_row();
+                    }
+                });
+        };
+        egui::Window::new("Keys and mouse")
+            .open(&mut self.help)
+            .collapsible(false)
+            .resizable(false)
+            // In the middle, not over the toolbar its button is in.
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                rows(ui, "keys", &KEYS);
+                ui.separator();
+                rows(ui, "mouse", &MOUSE);
+            });
     }
 
     /// Whether Run, Single and Auto are to be had.
@@ -1045,6 +1085,13 @@ impl HantekerApp {
         let plain = egui::Modifiers::NONE;
         let command = egui::Modifiers::COMMAND;
         let scope = self.settings.function == DeviceFunction::Scope;
+
+        if pressed(plain, egui::Key::Questionmark) || pressed(plain, egui::Key::F1) {
+            self.help = !self.help;
+        }
+        if self.help && pressed(plain, egui::Key::Escape) {
+            self.help = false;
+        }
 
         if pressed(command, egui::Key::S) && self.can_export() {
             self.export_csv(ctx);
@@ -1980,6 +2027,42 @@ impl Drop for HantekerApp {
     }
 }
 
+/// The keys, as the help window tells them. Those of the scope alone do
+/// nothing with the multimeter or the generator.
+const KEYS: [(&str, &str); 11] = [
+    ("Space", "Run or Stop"),
+    ("S", "Single"),
+    ("A", "Auto"),
+    ("← →", "Slower or faster time base"),
+    (
+        "↑ ↓",
+        "Smaller or larger scale of the channel the trigger is of",
+    ),
+    ("1 2", "Channel on or off"),
+    ("H", "Histogram on or off"),
+    ("M", "Measurements shown or folded"),
+    ("Ctrl+S", "Save as CSV"),
+    ("Ctrl+P", "Save as PNG"),
+    ("? F1", "This window"),
+];
+
+/// What the mouse does on the screen.
+const MOUSE: [(&str, &str); 7] = [
+    ("Wheel", "Time base"),
+    ("Shift+Wheel", "Scale of the channel the trigger is of"),
+    ("Wheel on a channel marker", "Scale of that channel"),
+    (
+        "Drag a marker",
+        "Channel position, trigger level, trigger point",
+    ),
+    ("Double click a marker", "Centres it"),
+    ("Drag a cursor", "Moves it"),
+    (
+        "Drag the levels of the spectrum",
+        "Moves its top; a double click fits it",
+    ),
+];
+
 /// What the histogram is of: `window` as `HantekerApp::histogram_window`
 /// has it.
 #[derive(Clone, PartialEq)]
@@ -2003,6 +2086,7 @@ impl eframe::App for HantekerApp {
         self.sync_on_attention(ui.ctx());
         self.shortcuts(ui.ctx());
         self.remember(ui.ctx());
+        self.help_window(ui.ctx());
 
         egui::Panel::top("toolbar").show(ui, |ui| {
             ui.add_space(4.0);
