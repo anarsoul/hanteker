@@ -188,8 +188,8 @@ position: its voltages are off then.
 drag where needed. Times are read from the trigger point, voltages in the
 scale of each channel.
 
-`View` chooses what the screen shows of a capture. `Time` is volts over
-time. `XY` is channel 2 over channel 1. `Spectrum` is the levels of the
+`Time`, `XY` and `Spectrum` in the toolbar choose what the screen shows of
+a capture. `Time` is volts over time. `XY` is channel 2 over channel 1. `Spectrum` is the levels of the
 frequencies in the capture of one trace, up to half the sample rate, in dB
 of one volt RMS: it is made of all 1200 samples of the capture with a Hann
 window, and the highest peak is marked and told below, the latter as the
