@@ -284,6 +284,16 @@ pub struct ScreenAction {
     pub cursor_time: Option<(usize, f32)>,
     /// Which of the voltage cursors and its new position.
     pub cursor_level: Option<(usize, f32)>,
+    /// What of the screen the pointer is over, for the wheel.
+    pub over: Option<Over>,
+}
+
+/// What of a screen the pointer is over.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Over {
+    Screen,
+    /// The marker of a channel, 1-based, at the left edge.
+    Channel(usize),
 }
 
 /// Width of the strip of the histogram, and the room left for the marker
@@ -429,6 +439,9 @@ pub fn show(ui: &mut egui::Ui, size: egui::Vec2, info: &ScreenInfo) -> ScreenAct
     if rect.width() < 50.0 || rect.height() < 50.0 {
         return action;
     }
+    if ui.rect_contains_pointer(outer) {
+        action.over = Some(Over::Screen);
+    }
     // Where the marker of the trigger level takes the mouse, to the right.
     let marker_right = if strip > 0.0 {
         rect.right() + MARKER_ROOM
@@ -562,6 +575,9 @@ pub fn show(ui: &mut egui::Ui, size: egui::Vec2, info: &ScreenInfo) -> ScreenAct
             ),
             true,
         );
+        if scale > 1.0 {
+            action.over = Some(Over::Channel(marker.channel));
+        }
         if let Some(pos) = moved {
             action.channel_offset = Some((marker.channel, pos.map_or(0.0, |pos| div_of_y(pos.y))));
             painter.extend(Shape::dashed_line(
@@ -911,6 +927,8 @@ pub struct GraphAction {
     pub marker: Option<(usize, f32)>,
     /// Which of the cursors of levels and where, from the bottom.
     pub cursor_level: Option<(usize, f32)>,
+    /// Whether the pointer is over the graph, for the wheel.
+    pub over: bool,
 }
 
 pub fn show_graph(ui: &mut egui::Ui, size: egui::Vec2, info: &Graph) -> GraphAction {
@@ -918,6 +936,7 @@ pub fn show_graph(ui: &mut egui::Ui, size: egui::Vec2, info: &Graph) -> GraphAct
     let (response, painter) = ui.allocate_painter(size, Sense::hover());
     let outer = response.rect;
     painter.rect_filled(outer, 4.0, BACKGROUND);
+    action.over = ui.rect_contains_pointer(outer);
 
     // Room for the captions on top and for the labels left and below.
     let room = Rect::from_min_max(outer.min + vec2(52.0, 22.0), outer.max - vec2(18.0, 22.0));

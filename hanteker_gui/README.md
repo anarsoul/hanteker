@@ -70,6 +70,7 @@ There are keys for what is used most, as long as nothing is being typed in:
 | `S` | Single |
 | `A` | Auto |
 | `←` `→` | Slower or faster time base |
+| `↑` `↓` | Smaller or larger scale of the channel the trigger is of |
 | `1` `2` | Channel on or off |
 | `M` | The measurements, shown or not |
 | `H` | The histogram, shown or not |
@@ -96,6 +97,12 @@ answers nothing. It is there while `Run` is not.
 The markers on the edges of the screen can be dragged: channel positions on
 the left, the trigger level on the right, the trigger point on top. A double
 click centres them.
+
+The wheel of the mouse over the screen is the time base, up for a faster
+one, as `←` and `→` are; over the marker of a channel it is the scale of
+that channel, up for a smaller one, the trace as much larger. With `Shift`
+it is the scale of the channel the trigger is of anywhere on the screen, as
+`↑` and `↓` are. A touchpad does the same with two fingers.
 
 Below 500 ns per division the device samples no faster, every 4 ns: there
 are fewer samples on the screen the faster the time base, down to fifteen at
