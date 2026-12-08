@@ -9,6 +9,7 @@ use hanteker_lib::models::VirtualSignal;
 use hanteker_lib::models::hantek2xx2::{
     BANDWIDTH_LIMITED_HZ, DmmReading, FirmwarePatch, model_bandwidth_hz,
 };
+use remote::Remote;
 
 use crate::analysis::{self, Math, MathOp, Spectrum, SpectrumAverage, Volts, Window};
 use crate::device::{
@@ -34,10 +35,12 @@ mod controls;
 mod dmm;
 mod presets;
 mod readout;
+mod remote;
 mod spectrum;
 mod wheel;
 
 use presets::PresetsState;
+pub use remote::Options as RemoteOptions;
 pub use spectrum::SPECTRUM_DB_PER_DIV;
 use spectrum::{PeakOf, SpectrumMarks, SpectrumOf};
 use wheel::{Turned, Wheel, stepped};
@@ -340,6 +343,9 @@ pub struct HantekerApp {
 
     /// Functions the connected device turned out not to have.
     unavailable: Vec<DeviceFunction>,
+    /// Whether the MCP server is on, as it is remembered, and the server.
+    mcp: bool,
+    remote: Remote,
     /// Whether the device that is connected, or being connected to, is the
     /// one made in the program.
     virtual_device: bool,
@@ -358,6 +364,7 @@ impl HantekerApp {
         state: State,
         start: Start,
         virtual_device: bool,
+        remote: RemoteOptions,
     ) -> Self {
         // For a fault of drawing: what draws, and with which driver.
         if let Some(render) = &cc.wgpu_render_state {
@@ -482,6 +489,8 @@ impl HantekerApp {
             dmm_reading: None,
             dmm_stats: DmmStats::default(),
             unavailable: Vec::new(),
+            mcp: state.mcp,
+            remote: Remote::new(remote),
             virtual_device,
             signals: default_signals(),
             sent_signals: default_signals(),
@@ -622,10 +631,22 @@ impl HantekerApp {
                     _ => {}
                 },
                 // Not while a change made here is still on its way.
-                Event::TestSignal(read, applied) => {
+                Event::TestSignal(Some(read), applied) => {
                     if self.test_signal_applied.is_none() || self.device.is_current(applied) {
                         self.test_signal = read;
                         self.test_signal_applied = Some(read);
+                    }
+                }
+                // The device does not tell: make it match what is shown.
+                Event::TestSignal(None, _) => {
+                    if self.test_signal_applied.is_none() {
+                        let signal = self.test_signal;
+                        let actions: Vec<Action> = vec![
+                            Box::new(move |d| d.set_awg_frequency(signal.frequency_hz)),
+                            Box::new(move |d| d.set_awg_duty_square(signal.duty as f32 / 100.0)),
+                        ];
+                        self.device.send(Command::Apply(actions));
+                        self.test_signal_applied = Some(signal);
                     }
                 }
                 Event::FunctionUnavailable(function) => {
@@ -1100,6 +1121,7 @@ impl HantekerApp {
             cursors_level: self.cursors_level,
             export_dir: self.export_dir.clone(),
             capture_rate: self.capture_rate,
+            mcp: self.mcp,
             retain: self.retain,
             retain_graded: self.retain_graded,
             histogram_on: self.histogram_on,
@@ -2239,7 +2261,11 @@ impl eframe::App for HantekerApp {
             let _ = render.device.poll(eframe::wgpu::PollType::Poll);
         }
         self.handle_events();
+        self.handle_remote(ui.ctx());
         self.handle_export(ui.ctx());
+        // Where the screen of the scope was is of the draw before: it is
+        // there again only if this one draws it.
+        self.screen_rect = None;
         self.sync_on_attention(ui.ctx());
         self.shortcuts(ui.ctx());
         self.remember(ui.ctx());

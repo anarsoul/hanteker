@@ -151,11 +151,16 @@ impl HantekerApp {
         awg.limit();
 
         if let Some(on) = output {
-            self.awg_output = Some(on);
-            self.device.send(Command::Apply(vec![Box::new(move |d| {
-                if on { d.awg_start() } else { d.awg_stop() }
-            })]));
+            self.set_awg_output(on);
         }
+    }
+
+    /// Turns the output of the generator on or off.
+    pub(super) fn set_awg_output(&mut self, on: bool) {
+        self.awg_output = Some(on);
+        self.device.send(Command::Apply(vec![Box::new(move |d| {
+            if on { d.awg_start() } else { d.awg_stop() }
+        })]));
     }
 
     /// What the generator is set to put out.

@@ -14,7 +14,8 @@ gives each channel a sine, a square, the generator or nothing, with a
 frequency, an amplitude and an offset, in volts at a probe that is what
 the channel is set to. Its captures come as late as those of the device
 do, its multimeter shows a steady value in every mode, and `Auto` finds
-its signals. `--version` tells the version of the program, which is in the
+its signals. `--mcp`, `--no-mcp` and `--mcp-port` are of the MCP server,
+further down. `--version` tells the version of the program, which is in the
 title of the window too.
 
 ![The scope: a PDM stream with the traces of past captures retained, measurements and cursors](screenshots/time.png)
@@ -341,6 +342,41 @@ it is not a measurement. Whether the output is on the device does not tell,
 so that is only known once it is turned on or off here.
 
 ![The Generator tab, without a device](screenshots/generator.png)
+
+## MCP server
+
+With `MCP server` under `Device` turned on, or with `--mcp`, other programs
+of this computer can do what is done at the window: an agent, such as
+Claude Code, most of all. It is off unless turned on, listens on
+127.0.0.1 alone, at `http://127.0.0.1:2072/mcp` or the port of
+`--mcp-port`, has no password and refuses what a page in a browser sends.
+`Copy URL` copies where it is. For Claude Code:
+
+    claude mcp add --transport http hanteker http://127.0.0.1:2072/mcp
+
+What a tool does is seen in the window as if it had been done there, and
+it is answered when the window is drawn: a window that is hidden or
+minimized answers nothing.
+
+| Tool | What it does |
+| --- | --- |
+| `get_state` | The device, its function, whether it captures, the settings by name, the last error |
+| `connect`, `disconnect` | To the device, or with `virtual` to the virtual one |
+| `set` | The function, settings of the scope as a preset names them, the mode of the multimeter, the generator or the test signal, the signals of the virtual device |
+| `acquire` | `run`, `stop`, `single`, or `auto` as the Auto key of the device |
+| `wait_for_capture` | Answers once a capture made with the settings as they are has come |
+| `get_measurements` | Vpp, mean, RMS, frequency and the others of the capture shown |
+| `get_samples` | The samples as CSV, every so-manieth of them |
+| `get_spectrum` | The highest peaks of the spectrum of a channel |
+| `preset` | Lists, loads, saves and deletes presets |
+| `screenshot` | A picture of the window or of the screen |
+
+The settings have the names and the values they have in the file of a
+preset: `ch1_scale` is `mv200`, `time_scale` is `us100`, positions and the
+trigger level are in divisions from the centre. The generator is set once
+the function is `generator`, which is to be set in a call of its own: it
+answers when the device has told what its generator is set to. The test
+signal of the models without a generator is set in any function.
 
 ## Icon
 

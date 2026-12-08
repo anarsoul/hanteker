@@ -183,6 +183,34 @@ impl HantekerApp {
                     });
                 });
             }
+            let (mcp, remote) = (&mut self.mcp, &self.remote);
+            let forced = remote.forced();
+            let mut on = forced.unwrap_or(*mcp);
+            ui.horizontal(|ui| {
+                let changed = ui
+                    .add_enabled(forced.is_none(), egui::Checkbox::new(&mut on, "MCP server"))
+                    .on_hover_text(
+                        "Lets other programs of this computer, an agent most of all, do \
+                         what is done at this window: connect, set, capture, measure. Off \
+                         unless turned on.",
+                    )
+                    .on_disabled_hover_text("Set with --mcp or --no-mcp for this run.")
+                    .changed();
+                if changed {
+                    *mcp = on;
+                }
+                if let Some(url) = remote.url()
+                    && ui
+                        .small_button("Copy URL")
+                        .on_hover_text(format!("{url}\nWhat a client is given to connect."))
+                        .clicked()
+                {
+                    ui.ctx().copy_text(url);
+                }
+            });
+            if let Some(error) = remote.error() {
+                ui.colored_label(ui.visuals().warn_fg_color, error);
+            }
             if ui
                 .button("Copy info")
                 .on_hover_text(

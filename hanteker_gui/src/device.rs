@@ -253,7 +253,8 @@ pub enum Event {
     /// generator. `None` if the device does not tell them.
     Awg(Option<AwgReadback>, Applied),
     /// The square that a device without a generator puts out instead.
-    TestSignal(TestSignal, Applied),
+    /// `None` if the device does not tell it.
+    TestSignal(Option<TestSignal>, Applied),
     /// The device refused to switch to this function: it does not have it.
     FunctionUnavailable(DeviceFunction),
     Capture(Capture),
@@ -649,13 +650,19 @@ impl Worker {
             }
             Command::AutoSet => {
                 // The device does not answer for a quarter of a minute.
-                if let Some(device) = self.device.as_mut()
-                    && let Err(error) = device.auto_set()
-                {
-                    self.fail(error);
+                let found = match self.device.as_mut() {
+                    Some(device) => device.auto_set(),
+                    None => Ok(()),
+                };
+                match found {
+                    // What it found first: who waits for the end is to
+                    // have it.
+                    Ok(()) => self.readback(),
+                    // Not read then: that would fail as well, after as
+                    // long again, and its error would be told instead.
+                    Err(error) => self.fail(error),
                 }
                 self.emit(Event::AutoSetDone);
-                self.readback_pending = self.device.is_some();
             }
             Command::Acquire(acquire) => {
                 debug!("acquire: {:?}", acquire);
@@ -880,10 +887,10 @@ impl Worker {
                 duty: (duty * 100.0).round() as u8,
             })
         });
-        match read {
-            Ok(signal) => self.emit(Event::TestSignal(signal, self.applied)),
-            Err(error) => debug!("can not read the test signal: {}", error),
+        if let Err(error) = &read {
+            debug!("can not read the test signal: {}", error);
         }
+        self.emit(Event::TestSignal(read.ok(), self.applied));
     }
 
     fn read_dmm(&mut self) {
