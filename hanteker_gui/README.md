@@ -105,6 +105,11 @@ that channel, up for a smaller one, the trace as much larger. With `Shift`
 it is the scale of the channel the trigger is of anywhere on the screen, as
 `↑` and `↓` are. A touchpad does the same with two fingers.
 
+The status bar tells what is under the pointer on the screen: the time from
+the trigger point and what each trace would be at there, in volts; with
+`XY` the volts of both channels, with `Spectrum` the frequency and the
+level.
+
 Below 500 ns per division the device samples no faster, every 4 ns: there
 are fewer samples on the screen the faster the time base, down to fifteen at
 5 ns. Each is marked with a dot once they are far enough apart. With `Smooth`

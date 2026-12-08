@@ -277,6 +277,9 @@ pub struct HantekerApp {
     /// What the wheel of the mouse turns where the pointer is, as the
     /// screen that was drawn tells it, and what is left of its turning.
     turned: Option<Turned>,
+    /// What is under the pointer on the screen, each part in its colour,
+    /// for the status bar: of the draw before.
+    pointed: Vec<(Color32, String)>,
     /// The window that tells the keys and what the mouse does is shown.
     help: bool,
     wheel: Wheel,
@@ -428,6 +431,7 @@ impl HantekerApp {
             histogram_log: state.histogram_log,
             turned: None,
             help: false,
+            pointed: Vec::new(),
             wheel: Wheel::default(),
             view: View::Time,
             math: MathOp::Off,
@@ -1158,11 +1162,20 @@ impl HantekerApp {
                     }
                 }
             }
-            if self.mode == AcquireMode::Run {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // From the right: how fast the captures come, and left of it
+            // what is under the pointer. The screen that is drawn after
+            // this tells it anew.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.mode == AcquireMode::Run {
                     ui.label(format!("{:.1} captures/s", self.rate));
-                });
-            }
+                    if !self.pointed.is_empty() {
+                        ui.separator();
+                    }
+                }
+                for (color, text) in self.pointed.drain(..).rev() {
+                    ui.colored_label(color, text);
+                }
+            });
         });
     }
 
@@ -1537,6 +1550,35 @@ impl HantekerApp {
                     },
                 );
 
+                // Under the pointer: the time from the trigger point, and
+                // what each trace would be at there.
+                if let Some([x, y]) = action.pointer {
+                    let settings = &self.settings;
+                    let time =
+                        (x - settings.time_offset_div) as f64 * settings.time_scale.secs_per_div();
+                    self.pointed
+                        .push((IDLE_COLOR, format!("t {}", format_si(time, "s"))));
+                    for (idx, channel) in settings.channels.iter().enumerate() {
+                        if !channel.enabled {
+                            continue;
+                        }
+                        let per_div = channel.scale.raw_value() * probe_factor(&channel.probe);
+                        self.pointed.push((
+                            CHANNEL_COLORS[idx],
+                            format!(
+                                "CH{} {}",
+                                idx + 1,
+                                format_volts((y - channel.offset_div) * per_div)
+                            ),
+                        ));
+                    }
+                    if let Some(math) = &math {
+                        self.pointed.push((
+                            screen::color_of(MATH_CHANNEL),
+                            format!("M {}", format_math(y * math.per_div, math.unit)),
+                        ));
+                    }
+                }
                 // The wheel is of the time base, and of the scale of the
                 // channel whose marker the pointer is over.
                 match action.over {
@@ -1846,6 +1888,18 @@ impl HantekerApp {
         );
         if action.over {
             self.turned = Some(Turned::TimeBase);
+        }
+        // Under the pointer: what each channel would be at there.
+        if let Some(pointer) = action.pointer {
+            let centre = [DIVS as f32 / 2.0, V_DIVS / 2.0];
+            for (idx, channel) in self.settings.channels.iter().enumerate() {
+                let per_div = channel.scale.raw_value() * probe_factor(&channel.probe);
+                let volts = (pointer[idx] - centre[idx] - channel.offset_div) * per_div;
+                self.pointed.push((
+                    CHANNEL_COLORS[idx],
+                    format!("CH{} {}", idx + 1, format_volts(volts)),
+                ));
+            }
         }
     }
 

@@ -163,6 +163,7 @@ impl HantekerApp {
         let mut readings = [None; 2];
         let mut cursors_level = None;
         let mut graph = None;
+        let mut levels_in = "dB";
         if let (Some((trace, per_div, unit)), Some(spectrum)) = (source, &spectrum) {
             let name = if trace.channel == MATH_CHANNEL {
                 "Math".to_owned()
@@ -231,6 +232,7 @@ impl HantekerApp {
                 None => [span / 4.0, span / 2.0],
             };
             graph = Some((span, bottom, unplaced));
+            levels_in = db;
             if self.cursors_time_on {
                 let places = self.spectrum_markers.unwrap_or(unplaced);
                 // A marker holds onto the highest level within a few
@@ -365,6 +367,18 @@ impl HantekerApp {
         }
         if action.over {
             self.turned = Some(Turned::TimeBase);
+        }
+        // Under the pointer: the frequency and the level.
+        if let (Some([x, y]), Some((span, bottom, _))) = (action.pointer, graph) {
+            self.pointed.push((
+                super::IDLE_COLOR,
+                format!(
+                    "f {}   {:.1} {}",
+                    format_si((x / H_DIVS) as f64 * span, "Hz"),
+                    bottom + y * db_per_div,
+                    levels_in
+                ),
+            ));
         }
         // The levels are dragged in steps of a division, from where they
         // were when that began; a double click has them fit the trace.
