@@ -76,6 +76,7 @@ There are keys for what is used most, as long as nothing is being typed in:
 | `H` | The histogram, shown or not |
 | `Ctrl+S` | Save as CSV |
 | `Ctrl+P` | Save as PNG |
+| `?` `F1` | The keys and what the mouse does, in a window |
 
 The size of the window, the cursors, the capture rate, `Retain` with
 `Graded`, `Histogram` with `Log`, what `Measure` has chosen and whether it
