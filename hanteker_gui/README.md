@@ -97,7 +97,9 @@ answers nothing. It is there while `Run` is not.
 
 The markers on the edges of the screen can be dragged: channel positions on
 the left, the trigger level on the right, the trigger point on top. A double
-click centres them.
+click centres them. While the pointer is on one, or drags it, what it is at
+is told next to it: the position of a channel in divisions and in volts,
+the level of the trigger in the volts of its channel.
 
 Where a trace is beyond the top or the bottom of the screen there is an
 arrow of its colour at that edge: the trace is cut there, and its samples
