@@ -54,7 +54,7 @@ impl HantekerApp {
 
     /// What a preset keeps: the settings of the scope, and how the capture
     /// is shown.
-    fn preset_text(&self) -> String {
+    pub(super) fn preset_text(&self) -> String {
         let view = match self.view {
             View::Time => "time",
             View::Xy => "xy",
@@ -70,7 +70,7 @@ impl HantekerApp {
     }
 
     /// Sets what the lines of a preset have: what they have not stays.
-    fn take_preset(&mut self, text: &str) {
+    pub(super) fn take_preset(&mut self, text: &str) {
         let mut settings = self.settings.clone();
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else {
@@ -129,7 +129,7 @@ impl HantekerApp {
     }
 
     /// Sets what the preset has.
-    fn load_preset(&mut self, name: &str) -> Result<(), String> {
+    pub(super) fn load_preset(&mut self, name: &str) -> Result<(), String> {
         if let Some(why) = self.presets_not_now() {
             return Err(why.to_owned());
         }
@@ -139,8 +139,14 @@ impl HantekerApp {
         Ok(())
     }
 
+    /// The presets there are.
+    pub(super) fn preset_names(&mut self) -> Vec<String> {
+        self.presets.names = self.presets.files.names();
+        self.presets.names.clone()
+    }
+
     /// Keeps the settings as they are under the name.
-    fn save_preset(&mut self, name: &str) -> Result<(), String> {
+    pub(super) fn save_preset(&mut self, name: &str) -> Result<(), String> {
         if let Some(why) = self.presets_not_now() {
             return Err(why.to_owned());
         }
@@ -149,7 +155,7 @@ impl HantekerApp {
         Ok(())
     }
 
-    fn delete_preset(&mut self, name: &str) -> Result<(), String> {
+    pub(super) fn delete_preset(&mut self, name: &str) -> Result<(), String> {
         let done = self.presets.files.delete(name);
         if done.is_ok() && self.presets.last == name.trim() {
             self.presets.last.clear();

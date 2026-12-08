@@ -21,6 +21,8 @@ pub struct State {
     /// Where the last file was saved.
     pub export_dir: Option<PathBuf>,
     pub capture_rate: CaptureRate,
+    /// Whether the MCP server is on.
+    pub mcp: bool,
     pub retain: Retain,
     /// The retained traces in colours for how often they pass.
     pub retain_graded: bool,
@@ -54,6 +56,7 @@ impl Default for State {
             cursors_level: [-1.0, 1.0],
             export_dir: None,
             capture_rate: CaptureRate::default(),
+            mcp: false,
             retain: Retain::default(),
             retain_graded: false,
             measures: Measure::DEFAULT.to_vec(),
@@ -103,6 +106,7 @@ impl State {
                 "cursors_level_on" => state.cursors_level_on = value == "true",
                 "cursors_level" => state.cursors_level = pair(value).unwrap_or(state.cursors_level),
                 "export_dir" if !value.is_empty() => state.export_dir = Some(PathBuf::from(value)),
+                "mcp" => state.mcp = value == "true",
                 "capture_rate" => {
                     state.capture_rate = CaptureRate::from_name(value).unwrap_or(state.capture_rate)
                 }
@@ -178,6 +182,7 @@ impl State {
             text += &format!("export_dir={}\n", dir);
         }
         text += &format!("capture_rate={}\n", self.capture_rate.name());
+        text += &format!("mcp={}\n", self.mcp);
         text += &format!("retain={}\n", self.retain.name());
         text += &format!("retain_graded={}\n", self.retain_graded);
         let measures: Vec<&str> = self.measures.iter().map(|measure| measure.name()).collect();
@@ -253,11 +258,41 @@ fn folder() -> Option<PathBuf> {
     Some(dir.join("hanteker"))
 }
 
+/// Whether a value of a preset is one [`State::take_text`] understands.
+/// What it does not it leaves as it was, or takes for what the value is
+/// by default: fine for a file of another version, not for who sets it
+/// and is told that it is set.
+pub fn understood(key: &str, value: &str) -> bool {
+    let switch = matches!(value, "true" | "false");
+    match key {
+        "cursors_time_on" | "cursors_level_on" | "retain_graded" | "measures_on" | "histogram"
+        | "histogram_log" => switch,
+        "cursors_time" | "cursors_level" => pair(value).is_some(),
+        "retain" => Retain::from_name(value).is_some(),
+        "spectrum_window" => Window::from_name(value).is_some(),
+        "spectrum_db_per_div" => value
+            .parse()
+            .is_ok_and(|db| SPECTRUM_DB_PER_DIV.contains(&db)),
+        "spectrum_ref" => value == "auto" || value.parse::<f32>().is_ok_and(|top| top.is_finite()),
+        "spectrum_markers" => {
+            value == "peak" || pair(value).is_some_and(|pair| pair.iter().all(|hz| *hz >= 0.0))
+        }
+        "spectrum_levels" => value == "auto" || pair(value).is_some(),
+        "measures" => {
+            value.is_empty()
+                || value
+                    .split(',')
+                    .all(|name| Measure::from_name(name).is_some())
+        }
+        _ => true,
+    }
+}
+
 /// Whether a value is of a preset: how the capture is shown. Not what is
 /// of the program, the window and where files go, nor of the device that
 /// is plugged in: how fast its firmware lets it capture.
 fn of_preset(key: &str) -> bool {
-    !matches!(key, "window" | "export_dir" | "capture_rate")
+    !matches!(key, "window" | "export_dir" | "capture_rate" | "mcp")
 }
 
 /// The most characters the name of a preset has.
@@ -406,6 +441,7 @@ mod tests {
         let kept = State {
             window: Some([1300.0, 800.0]),
             capture_rate: CaptureRate::Fastest,
+            mcp: true,
             measures_on: false,
             histogram_on: true,
             ..State::default()
@@ -425,6 +461,7 @@ mod tests {
         let mut expected = kept.clone();
         expected.window = None;
         expected.capture_rate = CaptureRate::default();
+        expected.mcp = false;
         assert_eq!(taken, expected);
         // Also where a file has it.
         taken.take_text("window=5 5\nhistogram=false\n", of_preset);
@@ -460,6 +497,7 @@ mod tests {
             cursors_level: [0.04, 2.0],
             export_dir: Some(PathBuf::from("/home/user/my captures=1")),
             capture_rate: CaptureRate::Fastest,
+            mcp: true,
             retain: Retain::Secs5,
             retain_graded: true,
             measures: vec![Measure::Vpp, Measure::Duty],
@@ -495,5 +533,30 @@ mod tests {
              spectrum_markers=-5 7\nspectrum_levels=1 inf\n",
         );
         assert_eq!(state, State::default());
+    }
+
+    #[test]
+    fn values_understood() {
+        // What the state tells of itself is understood.
+        for line in State::default().preset_text().lines() {
+            let (key, value) = line.split_once('=').unwrap();
+            assert!(understood(key, value), "{line}");
+        }
+        for (key, value) in [
+            ("cursors_time_on", "yes"),
+            ("measures_on", "1"),
+            ("cursors_time", "3"),
+            ("retain", "always"),
+            ("spectrum_window", "hamming"),
+            ("spectrum_db_per_div", "7"),
+            ("spectrum_ref", "abc"),
+            ("spectrum_markers", "-1 5"),
+            ("spectrum_levels", "low"),
+            ("measures", "Vpp,Mean"),
+        ] {
+            assert!(!understood(key, value), "{key}={value}");
+        }
+        assert!(understood("measures", ""));
+        assert!(understood("spectrum_ref", "-20"));
     }
 }

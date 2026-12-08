@@ -73,6 +73,11 @@ A cargo workspace of three crates, edition 2024, all of the same version.
   spectrum. `export.rs`: CSV and PNG. `state.rs`: what is remembered between
   runs, in `hanteker/gui.conf` of the user's configuration folder, and the
   presets, files in `presets` next to it.
+- `mcp.rs`: the MCP server, HTTP on 127.0.0.1 with JSON, which knows
+  nothing of the window: a call of a tool is handed over to be answered.
+  `app/remote.rs`: the tools, and what each does with `HantekerApp`,
+  through the code the buttons use. A call that waits for a capture or a
+  connection is answered by a later frame.
 - `report.rs`: an error that ends the program, a panic too, written to
   `error.log` and on Windows shown in a message box. A panic of the worker
   is written only: the window stays and tells of it.
@@ -160,7 +165,8 @@ one: say so when a change was not tried on hardware.
   ones in `hantek2xx2_codes.rs` are known; anything else is to be understood
   first, from the firmware or from captures of the vendor's program.
 - The GUI can be looked at without a device and without a display, under
-  `xvfb-run`, and with `--virtual` it has a device that is none.
+  `xvfb-run`, and with `--virtual` it has a device that is none. With
+  `--mcp` it is driven through its MCP server, by `curl` as well.
 
 ## Conventions
 

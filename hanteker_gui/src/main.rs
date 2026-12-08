@@ -6,6 +6,7 @@ mod device;
 mod export;
 mod format;
 mod histogram;
+mod mcp;
 mod measure;
 mod report;
 mod retain;
@@ -14,13 +15,17 @@ mod settings;
 mod state;
 
 const USAGE: &str = "Usage: hanteker_gui [--connect | --run] [--virtual] [--log FILE]
-                    [--fallback-adapter]
+                    [--mcp | --no-mcp] [--mcp-port PORT] [--fallback-adapter]
 
   --connect           connect to the device at the start
   --run               connect, and capture
   --virtual           connect to a device made in the program, with
                       signals made in it: no device is needed
   --log FILE          write the log to FILE, made anew
+  --mcp               have the MCP server on for this run, at
+                      http://127.0.0.1:2072/mcp, whatever is set under Device
+  --no-mcp            have it off for this run
+  --mcp-port PORT     have it on another port
   --fallback-adapter  draw without the GPU, with a software adapter, as
                       is done when the GPU fails
   --version           tell the version of the program
@@ -158,6 +163,10 @@ fn main() -> eframe::Result {
     let mut log = None;
     let mut fallback = false;
     let mut virtual_device = false;
+    let mut remote = app::RemoteOptions {
+        forced: None,
+        port: mcp::PORT,
+    };
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
@@ -170,6 +179,12 @@ fn main() -> eframe::Result {
             "--log" => match arguments.next() {
                 Some(path) => log = Some(path),
                 None => refuse("--log: of no file"),
+            },
+            "--mcp" => remote.forced = Some(true),
+            "--no-mcp" => remote.forced = Some(false),
+            "--mcp-port" => match arguments.next().map(|port| port.parse()) {
+                Some(Ok(port)) => remote.port = port,
+                _ => refuse("--mcp-port: of no port"),
             },
             "--fallback-adapter" => fallback = true,
             "--help" | "-h" => {
@@ -201,6 +216,7 @@ fn main() -> eframe::Result {
                     state,
                     start,
                     virtual_device,
+                    remote,
                 )))
             }),
         )
