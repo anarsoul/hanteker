@@ -88,6 +88,16 @@ next start, in
 `hanteker/gui.conf` where the settings of programs are kept: `~/.config` on
 Linux.
 
+`Presets`, at the right of the toolbar, keeps the settings under a name and
+sets them again: those of the scope, which are the device's, and how the
+capture is shown, the view, the math trace, the cursors, `Retain`, the
+measurements, the histogram and what is chosen for the spectrum. `Save as…`
+asks for the name; one of that name is replaced. A preset is a file of
+lines, a name and a value each, `NAME.conf` in `hanteker/presets` next to
+`gui.conf`: it can be copied, given away and changed by hand, and one that
+has only some of the lines sets only those. The settings being the
+device's, presets are to be had while it is connected and is the scope.
+
 At the slow time bases a capture takes long: the device fills all of its
 memory first, two and a half screens of it, and gives nothing before it is
 done. That is 15 seconds at 500 ms per division and half a minute at one

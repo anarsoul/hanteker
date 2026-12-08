@@ -162,6 +162,90 @@ impl Settings {
             .collect()
     }
 
+    /// The settings of the scope as lines, a name, `=` and a value each:
+    /// what a preset keeps of them. Not the function of the device.
+    pub fn to_text(&self) -> String {
+        let mut text = String::new();
+        for (idx, channel) in self.channels.iter().enumerate() {
+            let ch = idx + 1;
+            text += &format!("ch{ch}_enabled={}\n", channel.enabled);
+            text += &format!("ch{ch}_scale={}\n", channel.scale);
+            text += &format!("ch{ch}_position={}\n", channel.offset_div);
+            text += &format!("ch{ch}_probe={}\n", channel.probe);
+            text += &format!("ch{ch}_coupling={}\n", channel.coupling);
+            text += &format!("ch{ch}_bandwidth_limit={}\n", channel.bw_limit);
+        }
+        text += &format!("time_scale={}\n", self.time_scale);
+        text += &format!("time_position={}\n", self.time_offset_div);
+        text += &format!("trigger_source={}\n", self.trigger_source);
+        text += &format!("trigger_slope={}\n", self.trigger_slope);
+        text += &format!("trigger_mode={}\n", self.trigger_mode);
+        text += &format!("trigger_level={}\n", self.trigger_level_div);
+        text
+    }
+
+    /// Takes a value of the settings, if `key` is one of them: `None` if
+    /// it is not, else whether the value was understood. What is not
+    /// understood stays as it is.
+    pub fn take(&mut self, key: &str, value: &str) -> Option<bool> {
+        fn set<T>(to: &mut T, value: Option<T>) -> bool {
+            let understood = value.is_some();
+            if let Some(value) = value {
+                *to = value;
+            }
+            understood
+        }
+        // A position, in divisions from the centre, as far as the screen
+        // goes.
+        fn position(value: &str, limit: f32) -> Option<f32> {
+            let div = value.parse::<f32>().ok()?;
+            div.is_finite().then(|| div.clamp(-limit, limit))
+        }
+        let on = match value {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
+        };
+        for (idx, channel) in self.channels.iter_mut().enumerate() {
+            let Some(key) = key.strip_prefix(&format!("ch{}_", idx + 1)) else {
+                continue;
+            };
+            return Some(match key {
+                "enabled" => set(&mut channel.enabled, on),
+                "scale" => set(&mut channel.scale, value.parse().ok()),
+                "position" => set(&mut channel.offset_div, position(value, V_DIVS / 2.0)),
+                "probe" => set(&mut channel.probe, value.parse().ok()),
+                "coupling" => set(&mut channel.coupling, value.parse().ok()),
+                "bandwidth_limit" => set(&mut channel.bw_limit, on),
+                _ => return None,
+            });
+        }
+        Some(match key {
+            "time_scale" => set(&mut self.time_scale, value.parse().ok()),
+            "time_position" => set(&mut self.time_offset_div, position(value, H_DIVS / 2.0)),
+            "trigger_source" => set(
+                &mut self.trigger_source,
+                value
+                    .parse()
+                    .ok()
+                    .filter(|channel| (1..=NUM_CHANNELS).contains(channel)),
+            ),
+            "trigger_slope" => set(&mut self.trigger_slope, value.parse().ok()),
+            "trigger_mode" => set(&mut self.trigger_mode, value.parse().ok()),
+            "trigger_level" => set(&mut self.trigger_level_div, position(value, V_DIVS / 2.0)),
+            _ => return None,
+        })
+    }
+
+    /// Makes these, as what the device is taken to have, differ from
+    /// `wanted` in the level of the trigger: `diff` then sends that level,
+    /// after all else, whatever the device had.
+    pub fn forget_trigger_level(&mut self, wanted: &Settings) {
+        let span = V_DIVS / 2.0;
+        let top = div_to_units(wanted.trigger_level_div, span) == div_to_units(span, span);
+        self.trigger_level_div = if top { -span } else { span };
+    }
+
     /// Device commands needed to get from `old` to `self`. With `old == None`
     /// everything is sent.
     pub fn diff(&self, old: Option<&Settings>) -> Vec<Action> {
@@ -522,6 +606,53 @@ mod tests {
             trap_high: settings.trap_high as f32 / 100.0,
             trap_low: settings.trap_low() as f32 / 100.0,
         }
+    }
+
+    #[test]
+    fn settings_as_text() {
+        let mut settings = Settings {
+            time_scale: TimeScale::us20,
+            time_offset_div: -3.2,
+            trigger_source: 2,
+            trigger_slope: TriggerSlope::Both,
+            trigger_mode: TriggerMode::Normal,
+            trigger_level_div: 1.48,
+            ..Settings::default()
+        };
+        settings.channels[1].enabled = true;
+        settings.channels[1].scale = Scale::mv200;
+        settings.channels[1].offset_div = -2.04;
+        settings.channels[1].probe = Probe::X10;
+        settings.channels[1].coupling = Coupling::AC;
+        settings.channels[1].bw_limit = true;
+        let mut taken = Settings::default();
+        for line in settings.to_text().lines() {
+            let (key, value) = line.split_once('=').unwrap();
+            assert_eq!(taken.take(key, value), Some(true), "{line}");
+        }
+        assert!(taken == settings);
+
+        // What is not of the settings is told, what is not understood
+        // changes nothing, and positions end where the screen does.
+        assert_eq!(taken.take("window", "5 5"), None);
+        assert_eq!(taken.take("ch3_enabled", "true"), None);
+        assert_eq!(taken.take("ch1_signal", "sine"), None);
+        for (key, value) in [
+            ("ch1_scale", "v3"),
+            ("ch2_enabled", "perhaps"),
+            ("ch2_probe", "x2"),
+            ("time_scale", "25"),
+            ("time_position", "nan"),
+            ("trigger_source", "3"),
+            ("trigger_mode", "Never"),
+        ] {
+            assert_eq!(taken.take(key, value), Some(false), "{key}");
+        }
+        assert!(taken == settings);
+        assert_eq!(taken.take("trigger_level", "40"), Some(true));
+        assert_eq!(taken.trigger_level_div, V_DIVS / 2.0);
+        assert_eq!(taken.take("time_position", "-40"), Some(true));
+        assert_eq!(taken.time_offset_div, -H_DIVS / 2.0);
     }
 
     #[test]

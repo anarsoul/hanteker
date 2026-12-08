@@ -30,10 +30,12 @@ use crate::state::State;
 mod awg;
 mod controls;
 mod dmm;
+mod presets;
 mod readout;
 mod spectrum;
 mod wheel;
 
+use presets::PresetsState;
 pub use spectrum::SPECTRUM_DB_PER_DIV;
 use spectrum::{PeakOf, SpectrumMarks, SpectrumOf};
 use wheel::{Turned, Wheel, stepped};
@@ -277,6 +279,8 @@ pub struct HantekerApp {
     /// What the wheel of the mouse turns where the pointer is, as the
     /// screen that was drawn tells it, and what is left of its turning.
     turned: Option<Turned>,
+    /// The presets, and the window that asks for the name of one.
+    presets: PresetsState,
     /// What is under the pointer on the screen, each part in its colour,
     /// for the status bar: of the draw before.
     pointed: Vec<(Color32, String)>,
@@ -432,6 +436,7 @@ impl HantekerApp {
             turned: None,
             help: false,
             pointed: Vec::new(),
+            presets: PresetsState::new(),
             wheel: Wheel::default(),
             view: View::Time,
             math: MathOp::Off,
@@ -892,6 +897,7 @@ impl HantekerApp {
                 {
                     self.help = !self.help;
                 }
+                self.presets_menu(ui);
                 if !scope {
                     return;
                 }
@@ -1034,6 +1040,15 @@ impl HantekerApp {
         });
         State {
             window: window.or(self.saved.window),
+            ..self.shown_state()
+        }
+    }
+
+    /// The state as it is now, with the window as it was remembered: the
+    /// fields themselves, where `current` is of the draw before.
+    fn shown_state(&self) -> State {
+        State {
+            window: self.saved.window,
             cursors_time_on: self.cursors_time_on,
             cursors_time: self.cursors_time,
             cursors_level_on: self.cursors_level_on,
@@ -2184,6 +2199,7 @@ impl eframe::App for HantekerApp {
         self.shortcuts(ui.ctx());
         self.remember(ui.ctx());
         self.help_window(ui.ctx());
+        self.preset_window(ui.ctx());
 
         egui::Panel::top("toolbar").show(ui, |ui| {
             ui.add_space(4.0);
