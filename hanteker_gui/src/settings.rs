@@ -5,8 +5,6 @@
 //! and what the device reads back afterwards, changed by its keys or by
 //! itself, is taken over again.
 
-use std::fmt::Display;
-
 use hanteker_lib::device::cfg::{
     AwgType, Coupling, DeviceFunction, Probe, Scale, TimeScale, TriggerMode, TriggerSlope,
 };
@@ -507,58 +505,6 @@ pub fn capture_secs(scale: &TimeScale) -> f64 {
     MEMORY_SAMPLES * secs_per_sample + CAPTURE_OVERHEAD_SECS
 }
 
-/// A time to wait, the way one says it: "15 s", "5 min 07 s", "4 h 16 min".
-pub fn format_wait(secs: f64) -> String {
-    let secs = secs.max(0.0).round() as u64;
-    if secs < 60 {
-        format!("{} s", secs)
-    } else if secs < 3600 {
-        format!("{} min {:02} s", secs / 60, secs % 60)
-    } else {
-        format!("{} h {:02} min", secs / 3600, secs % 3600 / 60)
-    }
-}
-
-/// Turns the library's identifier-like names (`mv500`, `us20`) into `500 mV`,
-/// `20 µs`.
-pub fn pretty_unit(value: &impl Display) -> String {
-    let raw = value.to_string();
-    let split = raw.find(|c: char| c.is_ascii_digit()).unwrap_or(raw.len());
-    let (unit, number) = raw.split_at(split);
-    let unit = match unit {
-        "mv" => "mV",
-        "v" => "V",
-        "ns" => "ns",
-        "us" => "µs",
-        "ms" => "ms",
-        "s" => "s",
-        _ => return raw,
-    };
-    format!("{} {}", number, unit)
-}
-
-/// What a division of a channel is worth with its probe, the way the device
-/// shows it: `10 V` for 1 V with a x10 probe.
-pub fn format_scale(scale: &Scale, probe: &Probe) -> String {
-    let millivolts = (scale.raw_value() * probe_factor(probe) * 1000.0).round() as u64;
-    match millivolts {
-        0..1_000 => format!("{} mV", millivolts),
-        1_000..1_000_000 => format!("{} V", millivolts / 1_000),
-        _ => format!("{} kV", millivolts / 1_000_000),
-    }
-}
-
-pub fn format_volts(volts: f32) -> String {
-    let abs = volts.abs();
-    if abs < 1.0 {
-        format!("{:.0} mV", volts * 1000.0)
-    } else if abs < 10.0 {
-        format!("{:.2} V", volts)
-    } else {
-        format!("{:.1} V", volts)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -576,16 +522,6 @@ mod tests {
             trap_high: settings.trap_high as f32 / 100.0,
             trap_low: settings.trap_low() as f32 / 100.0,
         }
-    }
-
-    #[test]
-    fn scales_with_probes() {
-        assert_eq!(format_scale(&Scale::mv10, &Probe::X1), "10 mV");
-        assert_eq!(format_scale(&Scale::mv100, &Probe::X10), "1 V");
-        assert_eq!(format_scale(&Scale::v1, &Probe::X10), "10 V");
-        assert_eq!(format_scale(&Scale::mv500, &Probe::X100), "50 V");
-        assert_eq!(format_scale(&Scale::v1, &Probe::X1000), "1 kV");
-        assert_eq!(format_scale(&Scale::v10, &Probe::X1000), "10 kV");
     }
 
     #[test]
@@ -677,10 +613,6 @@ mod tests {
         assert!((capture_secs(&TimeScale::ms50) - 1.786).abs() < 1e-3);
         assert!((capture_secs(&TimeScale::ms100) - 3.322).abs() < 1e-3);
         assert!((capture_secs(&TimeScale::ms500) - 15.61).abs() < 1e-3);
-
-        assert_eq!(format_wait(15.4), "15 s");
-        assert_eq!(format_wait(307.2), "5 min 07 s");
-        assert_eq!(format_wait(15360.25), "4 h 16 min");
     }
 
     #[test]

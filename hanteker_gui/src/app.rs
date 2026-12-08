@@ -16,6 +16,7 @@ use crate::device::{
     Acquire, AcquireMode, Applied, CaptureRate, Command, DeviceHandle, Event, TestSignal,
 };
 use crate::export::{self, Saved};
+use crate::format::{format_math, format_scale, format_si, format_volts, format_wait, pretty_unit};
 use crate::measure;
 use crate::retain::{self, Retain, Retained};
 use crate::screen::{
@@ -23,7 +24,7 @@ use crate::screen::{
 };
 use crate::settings::{
     Action, AwgSettings, H_DIVS, NUM_CHANNELS, SAMPLES_PER_DIV, Settings, V_DIVS, capture_secs,
-    format_scale, format_volts, format_wait, pretty_unit, probe_factor, samples_per_div,
+    probe_factor, samples_per_div,
 };
 use crate::state::State;
 
@@ -2526,50 +2527,6 @@ fn measurement(ui: &mut egui::Ui, name: &str, value: &str, widest: &str) -> egui
         color,
     );
     response
-}
-
-/// Formats a value in a base unit with a fitting prefix: `0.0123` V as
-/// `12.30 mV`.
-fn format_si(value: f64, unit: &str) -> String {
-    const PREFIXES: [(f64, &str); 6] = [
-        (1e6, "M"),
-        (1e3, "k"),
-        (1.0, ""),
-        (1e-3, "m"),
-        (1e-6, "µ"),
-        (1e-9, "n"),
-    ];
-    let abs = value.abs();
-    let (factor, prefix) = PREFIXES
-        .iter()
-        .find(|(factor, _)| abs >= *factor)
-        .copied()
-        .unwrap_or(if abs == 0.0 { (1.0, "") } else { (1e-9, "n") });
-    let scaled = value / factor;
-    let decimals = if scaled.abs() >= 100.0 {
-        1
-    } else if scaled.abs() >= 10.0 {
-        2
-    } else {
-        3
-    };
-    format!("{:.*} {}{}", decimals, scaled, prefix, unit)
-}
-
-/// A value of the math trace: volts, or volts squared.
-fn format_math(value: f32, unit: &str) -> String {
-    if unit == "V" {
-        return format_volts(value);
-    }
-    let abs = value.abs();
-    let decimals = if abs >= 100.0 {
-        0
-    } else if abs >= 1.0 {
-        2
-    } else {
-        4
-    };
-    format!("{:.*} {}", decimals, value, unit)
 }
 
 /// A frequency in Hz to drag or type, with buttons to go a decade down or
