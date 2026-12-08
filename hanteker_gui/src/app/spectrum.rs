@@ -11,6 +11,7 @@ use crate::settings::{H_DIVS, Settings, V_DIVS};
 use crate::{analysis, screen};
 
 use super::HantekerApp;
+use super::wheel::Turned;
 
 /// What a spectrum is of: the channel, or `MATH_CHANNEL`, its volts to the
 /// division as bits, and the math.
@@ -361,6 +362,9 @@ impl HantekerApp {
                 levels[idx] = bottom + div * db_per_div;
                 self.spectrum_levels = Some(levels);
             }
+        }
+        if action.over {
+            self.turned = Some(Turned::TimeBase);
         }
         // The levels are dragged in steps of a division, from where they
         // were when that began; a double click has them fit the trace.

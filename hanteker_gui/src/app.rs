@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, RichText};
-use hanteker_lib::device::cfg::{DeviceFunction, DmmMode, TimeScale, TriggerMode};
+use hanteker_lib::device::cfg::{DeviceFunction, DmmMode, Scale, TimeScale, TriggerMode};
 use hanteker_lib::models::hantek2xx2::{
     BANDWIDTH_LIMITED_HZ, DmmReading, FirmwarePatch, model_bandwidth_hz,
 };
@@ -19,7 +19,7 @@ use crate::histogram::Histogram;
 use crate::measure::{self, Measure};
 use crate::retain::{self, Retain, Retained};
 use crate::screen::{
-    self, CHANNEL_COLORS, Graph, GraphLine, MATH_CHANNEL, Marker, ScreenInfo, Trace,
+    self, CHANNEL_COLORS, Graph, GraphLine, MATH_CHANNEL, Marker, Over, ScreenInfo, Trace,
 };
 use crate::settings::{
     Action, AwgSettings, H_DIVS, SAMPLES_PER_DIV, Settings, V_DIVS, capture_secs, probe_factor,
@@ -32,9 +32,11 @@ mod controls;
 mod dmm;
 mod readout;
 mod spectrum;
+mod wheel;
 
 pub use spectrum::SPECTRUM_DB_PER_DIV;
 use spectrum::{PeakOf, SpectrumMarks, SpectrumOf};
+use wheel::{Turned, Wheel, stepped};
 
 const OK_COLOR: Color32 = Color32::from_rgb(0x4c, 0xc3, 0x6a);
 const WARN_COLOR: Color32 = Color32::from_rgb(0xe0, 0xa0, 0x30);
@@ -272,6 +274,10 @@ pub struct HantekerApp {
     histogram_of: Option<HistogramOf>,
     histogram_on: bool,
     histogram_log: bool,
+    /// What the wheel of the mouse turns where the pointer is, as the
+    /// screen that was drawn tells it, and what is left of its turning.
+    turned: Option<Turned>,
+    wheel: Wheel,
     view: View,
     math: MathOp,
     /// The channel the spectrum is of, or `MATH_CHANNEL`.
@@ -418,6 +424,8 @@ impl HantekerApp {
             histogram_of: None,
             histogram_on: state.histogram_on,
             histogram_log: state.histogram_log,
+            turned: None,
+            wheel: Wheel::default(),
             view: View::Time,
             math: MathOp::Off,
             spectrum_of: 1,
@@ -1066,15 +1074,17 @@ impl HantekerApp {
             return;
         }
 
-        // The time bases are in order, the fastest first.
-        let scales: Vec<TimeScale> = TimeScale::my_iter().collect();
-        if let Some(at) = scales.iter().position(|s| *s == self.settings.time_scale) {
-            if pressed(plain, egui::Key::ArrowRight) && at > 0 {
-                self.settings.time_scale = scales[at - 1].clone();
-            }
-            if pressed(plain, egui::Key::ArrowLeft) && at + 1 < scales.len() {
-                self.settings.time_scale = scales[at + 1].clone();
-            }
+        if pressed(plain, egui::Key::ArrowRight) {
+            self.step_time_base(1);
+        }
+        if pressed(plain, egui::Key::ArrowLeft) {
+            self.step_time_base(-1);
+        }
+        if pressed(plain, egui::Key::ArrowUp) {
+            self.step_scale(self.scale_channel(), 1);
+        }
+        if pressed(plain, egui::Key::ArrowDown) {
+            self.step_scale(self.scale_channel(), -1);
         }
         for (key, channel) in [egui::Key::Num1, egui::Key::Num2].into_iter().zip(0..) {
             if pressed(plain, key) {
@@ -1183,6 +1193,59 @@ impl HantekerApp {
         // would show the old ones elsewhere, if a capture is added before
         // the screen is next drawn.
         self.retained_texture = None;
+    }
+
+    /// The wheel of the mouse over the screen: a step for each notch, up for
+    /// closer. The time base, or with Shift the scale of a channel.
+    fn turn_wheel(&mut self, ctx: &egui::Context) {
+        let Some(turned) = self.turned.take().filter(|_| !self.auto_setting) else {
+            self.wheel.away();
+            return;
+        };
+        let steps = self.wheel.turn(Wheel::moved(ctx));
+        if steps == 0 {
+            return;
+        }
+        let shift = ctx.input(|input| input.modifiers.shift);
+        match turned {
+            Turned::Scale(channel) => self.step_scale(channel, steps),
+            Turned::TimeBase if shift => self.step_scale(self.scale_channel(), steps),
+            Turned::TimeBase => self.step_time_base(steps),
+        }
+    }
+
+    /// The time base `by` steps faster than it is.
+    fn step_time_base(&mut self, by: i32) {
+        // In order, the fastest first.
+        let scales: Vec<TimeScale> = TimeScale::my_iter().collect();
+        if let Some(at) = scales.iter().position(|s| *s == self.settings.time_scale) {
+            self.settings.time_scale = scales[stepped(scales.len(), at, -by)].clone();
+        }
+    }
+
+    /// The scale of a channel, 1-based, `by` steps smaller than it is: the
+    /// trace as much larger.
+    fn step_scale(&mut self, channel: usize, by: i32) {
+        // In order, the smallest first.
+        let scales: Vec<Scale> = Scale::my_iter().collect();
+        let scale = &mut self.settings.channels[channel - 1].scale;
+        if let Some(at) = scales.iter().position(|s| s == scale) {
+            *scale = scales[stepped(scales.len(), at, -by)].clone();
+        }
+    }
+
+    /// The channel whose scale the keys and the wheel with Shift are of:
+    /// the one the trigger is of, or the one that is on if that is not.
+    fn scale_channel(&self) -> usize {
+        let source = self.settings.trigger_source;
+        if self.settings.channels[source - 1].enabled {
+            return source;
+        }
+        self.settings
+            .channels
+            .iter()
+            .position(|channel| channel.enabled)
+            .map_or(source, |idx| idx + 1)
     }
 
     /// Whether the histogram of the levels is gathered now: where it is
@@ -1427,6 +1490,13 @@ impl HantekerApp {
                     },
                 );
 
+                // The wheel is of the time base, and of the scale of the
+                // channel whose marker the pointer is over.
+                match action.over {
+                    Some(Over::Screen) => self.turned = Some(Turned::TimeBase),
+                    Some(Over::Channel(channel)) => self.turned = Some(Turned::Scale(channel)),
+                    None => {}
+                }
                 // What was dragged on the screen. The sync that follows every frame
                 // sends it to the device.
                 if let Some((channel, div)) = action.channel_offset {
@@ -1455,6 +1525,7 @@ impl HantekerApp {
             }
         }
 
+        self.turn_wheel(ui.ctx());
         self.measure(ui.ctx(), math.as_ref());
         self.readout(ui, math.as_ref(), &table);
         self.shown_row(ui);
@@ -1701,7 +1772,7 @@ impl HantekerApp {
             format_scale(&channel.scale, &channel.probe)
         };
         let caption = format!("X CH1 {}/div    Y CH2 {}/div", scale(0), scale(1));
-        screen::show_graph(
+        let action = screen::show_graph(
             ui,
             size,
             &Graph {
@@ -1726,6 +1797,9 @@ impl HantekerApp {
                 cursors_level: None,
             },
         );
+        if action.over {
+            self.turned = Some(Turned::TimeBase);
+        }
     }
 
     /// The row below the measurements: how the capture is shown, what

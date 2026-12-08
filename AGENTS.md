@@ -55,7 +55,8 @@ A cargo workspace of three crates, edition 2024, all of the same version.
   `app/`, parts of `HantekerApp` that see its fields: `controls.rs`, the
   panel of the controls; `readout.rs`, the table of the measurements;
   `spectrum.rs`, the view of the spectrum; `awg.rs`, the `Generator` tab;
-  `dmm.rs`, the reading of the multimeter.
+  `dmm.rs`, the reading of the multimeter; `wheel.rs`, the wheel of the
+  mouse.
 - `screen.rs`: drawing of the scope screen, traces, markers, cursors, and of
   the XY and spectrum graphs. sin(x)/x interpolation.
 - `retain.rs`: the traces of past captures, kept as a picture of how often
