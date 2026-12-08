@@ -263,6 +263,8 @@ pub struct ScreenInfo<'a> {
     /// Text in the top right corner.
     pub state: &'a str,
     pub state_color: Color32,
+    /// The traces are of no device any more: drawn dim.
+    pub stale: bool,
 }
 
 /// What the user moved on the screen, in divisions from the centre.
@@ -322,6 +324,16 @@ fn handle(
 fn snap(div: f32, limit: f32) -> f32 {
     ((div * UNITS_PER_DIV).round() / UNITS_PER_DIV).clamp(-limit, limit)
 }
+
+/// The colour of a trace that is of no device any more: the capture
+/// stays on the screen when the device is gone, and is not to look as
+/// if it still came in.
+pub fn stale(color: Color32) -> Color32 {
+    color.gamma_multiply(STALE)
+}
+
+/// How much of its colour a trace of no device keeps.
+const STALE: f32 = 0.4;
 
 pub fn color_of(channel: usize) -> Color32 {
     if channel == MATH_CHANNEL {
@@ -501,12 +513,13 @@ pub fn show(ui: &mut egui::Ui, size: egui::Vec2, info: &ScreenInfo) -> ScreenAct
     // Traces, clipped to the graticule: those of the captures before under
     // the one of the last.
     let trace_painter = painter.with_clip_rect(rect);
+    let shade = |color: Color32| if info.stale { stale(color) } else { color };
     if let Some(retained) = info.retained {
         trace_painter.image(
             retained,
             rect,
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
+            shade(Color32::WHITE),
         );
     }
     let last = info.retained.is_none() || !info.retained_alone;
@@ -514,7 +527,7 @@ pub fn show(ui: &mut egui::Ui, size: egui::Vec2, info: &ScreenInfo) -> ScreenAct
         if trace.divs.len() < 2 {
             continue;
         }
-        let color = color_of(trace.channel);
+        let color = shade(color_of(trace.channel));
         let on_screen = |[x, y]: [f32; 2]| pos2(rect.left() + x * div_w, y_of(y));
         if div_w / trace.per_div >= DOT_SPACING {
             for sample in trace.samples() {

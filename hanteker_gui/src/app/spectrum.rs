@@ -125,7 +125,7 @@ impl HantekerApp {
             let y_of = |level: f32| (level - bottom) / DB_PER_DIV;
 
             lines.push(GraphLine {
-                color: screen::color_of(trace.channel),
+                color: self.live(screen::color_of(trace.channel)),
                 points: spectrum
                     .db
                     .iter()
