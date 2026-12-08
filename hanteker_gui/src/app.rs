@@ -763,14 +763,14 @@ impl HantekerApp {
             self.dmm_reading = None;
         }
 
-        // With the trigger mode Single the device stops after a capture, but
-        // reading that capture starts it again: left to itself, Run would
-        // go on and on. It is to end after the one capture then.
         if self.sent_capture_rate != Some(self.capture_rate) {
             self.device.send(Command::Rate(self.capture_rate));
             self.sent_capture_rate = Some(self.capture_rate);
         }
 
+        // With the trigger mode Single the device stops after a capture, but
+        // reading that capture starts it again: left to itself, Run would
+        // go on and on. It is to end after the one capture then.
         let single = self.settings.trigger_mode == TriggerMode::Single;
         let acquire = Acquire {
             mode: match self.mode {
@@ -851,7 +851,7 @@ impl HantekerApp {
                 }
                 if ui
                     .add_enabled(self.can_single(), egui::Button::new("Single"))
-                    .on_hover_text("One capture, then stop. S")
+                    .on_hover_text("One capture, then stop: the next one, while it runs. S")
                     .clicked()
                 {
                     self.single();
@@ -957,9 +957,7 @@ impl HantekerApp {
     }
 
     fn can_single(&self) -> bool {
-        self.can_acquire()
-            && self.mode == AcquireMode::Stop
-            && self.settings.function == DeviceFunction::Scope
+        self.can_acquire() && self.settings.function == DeviceFunction::Scope
     }
 
     /// Not while capturing: it is not known what the device does with Auto
