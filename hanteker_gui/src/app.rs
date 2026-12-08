@@ -1335,6 +1335,10 @@ impl HantekerApp {
             self.wheel.away();
             return;
         };
+        // The texture is written only where the new traces pass: one kept
+        // would show the old ones elsewhere, if a capture is added before
+        // the screen is next drawn.
+        self.retained_texture = None;
         let steps = self.wheel.turn(Wheel::moved(ctx));
         if steps == 0 {
             return;
