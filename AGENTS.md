@@ -33,6 +33,10 @@ A cargo workspace of three crates, edition 2024, all of the same version.
   asked: settings, `capture`/`try_capture`,
   `read_scope_settings`, `read_dmm`, `read_awg_settings`,
   `set_remote_control`, `auto_set`.
+- `models/hantek2xx2_virtual.rs`: the device made in the program, of
+  `Hantek2xx2::open_virtual`: it takes the commands as bytes and answers
+  as a 2D72 with the firmware patch does, with captures of signals made
+  there. What is built on the library is tried and tested with it.
 
 ### hanteker_gui
 

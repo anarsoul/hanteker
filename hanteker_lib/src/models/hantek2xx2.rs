@@ -9,6 +9,7 @@ use crate::device::cfg::{
 use crate::device::cmd::{HantekCommandBuilder, RawCommand};
 use crate::device::{DeviceInfo, UsbDevice, UsbError};
 use crate::models::hantek2xx2_codes::*;
+use crate::models::hantek2xx2_virtual::{Link, VirtualDevice, VirtualSignal};
 
 const IDX: u8 = 0x00;
 const BOH: u8 = 0x0A;
@@ -20,7 +21,8 @@ const READ_ENDPOINT: u8 = 0x80 | 1;
 /// Size of the packets capture data comes in.
 const CAPTURE_PACKET: usize = 64;
 /// Sent instead of data when there is nothing captured yet.
-const CAPTURE_NOT_READY: [u8; 12] = [0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff];
+pub(crate) const CAPTURE_NOT_READY: [u8; 12] =
+    [0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff];
 /// The most bytes of a capture the device can be asked for: what its buffer
 /// for them holds. It fetches as many as are asked for and does not look
 /// whether they fit, and its settings are in the memory behind.
@@ -49,7 +51,7 @@ const FUNCTION_SWITCH_TIMEOUT: Duration = Duration::from_millis(3000);
 const FUNCTION_SWITCH_RETRY_DELAY: Duration = Duration::from_millis(100);
 /// The longest the device is given to find its settings by itself.
 const AUTO_SET_TIMEOUT: Duration = Duration::from_millis(30000);
-const REPLY_MARKER: u8 = 0x55;
+pub(crate) const REPLY_MARKER: u8 = 0x55;
 const SETTINGS_REPLY_LEN: usize = 25;
 const AWG_REPLY_LEN: usize = 10;
 /// The length of the serial number in the reply that tells it.
@@ -665,7 +667,7 @@ impl std::fmt::Display for DmmReading {
 }
 
 pub struct Hantek2xx2 {
-    usb: UsbDevice,
+    usb: Link,
     /// How long a capture is waited for.
     timeout: Duration,
     /// Whether the device's position in the capture data is known to be at
@@ -692,11 +694,58 @@ impl Hantek2xx2 {
             failed_action: "device open",
         })?;
         Ok(Self {
-            usb,
+            usb: Link::Usb(Box::new(usb)),
             timeout,
             capture_synced: false,
             patch: None,
         })
+    }
+
+    /// A device made in the program, with nothing on the USB: it takes all
+    /// that a 2D72 with the firmware patch takes, and its captures are of
+    /// the signals of [`Self::set_virtual_signal`]. `timeout` is how long
+    /// [`Self::capture`] waits for one.
+    pub fn open_virtual(timeout: Duration) -> Self {
+        Self {
+            usb: Link::Virtual(Box::new(VirtualDevice::new())),
+            timeout,
+            capture_synced: false,
+            patch: None,
+        }
+    }
+
+    /// Whether this is the device of [`Self::open_virtual`].
+    pub fn is_virtual(&self) -> bool {
+        matches!(self.usb, Link::Virtual(_))
+    }
+
+    /// What a channel of the virtual device gets, `None` for a real one.
+    pub fn virtual_signal(&self, channel_no: usize) -> Option<VirtualSignal> {
+        match &self.usb {
+            Link::Virtual(device) if (1..=NUM_CHANNELS).contains(&channel_no) => {
+                Some(device.signal(channel_no - 1))
+            }
+            _ => None,
+        }
+    }
+
+    /// Gives a channel of the virtual device another signal. A real device
+    /// has what is on its inputs: for one this fails.
+    pub fn set_virtual_signal(
+        &mut self,
+        channel_no: usize,
+        signal: VirtualSignal,
+    ) -> Result<(), Hantek2xx2Error> {
+        Self::check_channel_no(channel_no)?;
+        match &mut self.usb {
+            Link::Virtual(device) => {
+                device.set_signal(channel_no - 1, signal);
+                Ok(())
+            }
+            Link::Usb(_) => Err(Hantek2xx2Error::InvalidArgument(
+                "a signal for a device that is not the virtual one".to_string(),
+            )),
+        }
     }
 
     /// Lets the device go, as the drop does, and tells whether that failed.
