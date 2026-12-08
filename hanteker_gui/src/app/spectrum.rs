@@ -1,0 +1,233 @@
+//! The view of the spectrum.
+
+use std::time::Instant;
+
+use eframe::egui::{self, Color32};
+
+use crate::analysis::{Math, MathOp};
+use crate::format::format_si;
+use crate::screen::{Graph, GraphLine, MATH_CHANNEL, Trace};
+use crate::settings::{H_DIVS, V_DIVS};
+use crate::{analysis, screen};
+
+use super::HantekerApp;
+
+/// What a spectrum is of: the channel, or `MATH_CHANNEL`, its volts to the
+/// division as bits, and the math.
+pub(super) type SpectrumOf = (usize, u32, MathOp);
+
+/// Of how many captures the spectrum can be the mean.
+pub(super) const SPECTRUM_CAPTURES: [usize; 4] = [1, 4, 16, 64];
+
+pub(super) fn spectrum_captures_label(captures: usize) -> String {
+    match captures {
+        0 | 1 => "Off".to_owned(),
+        captures => format!("{captures} captures"),
+    }
+}
+
+impl HantekerApp {
+    /// The spectrum of one of the traces. Returns what to tell of its
+    /// highest peak.
+    pub(super) fn spectrum_view(
+        &mut self,
+        ui: &mut egui::Ui,
+        size: egui::Vec2,
+        math: Option<&Math>,
+        state: &str,
+        state_color: Color32,
+    ) -> Option<String> {
+        const DB_PER_DIV: f32 = 10.0;
+
+        // Out of `self` while `source` has the traces of it.
+        let mut average = std::mem::take(&mut self.spectrum_average);
+        let mut averaged = self.spectrum_averaged;
+        let mut single = self.spectrum_single.take();
+
+        // Of what there is, if what was chosen is not there.
+        let source = if self.spectrum_of == MATH_CHANNEL {
+            math.map(|math| (&math.trace, math.per_div, math.unit))
+        } else {
+            None
+        }
+        .or_else(|| {
+            let trace = self
+                .trace_of(self.spectrum_of)
+                .or_else(|| self.traces.first())?;
+            Some((trace, self.volts_of(trace.channel).per_div, "V"))
+        });
+        let time_scale = self.settings.time_scale.secs_per_div();
+        let of_capture = |(trace, per_div, _): (&Trace, f32, &str)| {
+            let values: Vec<f32> = trace.whole.iter().map(|div| div * per_div).collect();
+            analysis::spectrum(&values, trace.per_div as f64 / time_scale)
+        };
+        let spectrum = if self.spectrum_captures <= 1 {
+            average.clear();
+            averaged = None;
+            // Worked out once for a capture, not each time it is drawn.
+            source.and_then(|source| {
+                let made_of = (source.0.channel, source.1.to_bits(), self.math);
+                let key = (self.captures, made_of, time_scale.to_bits());
+                if let Some((kept, spectrum)) = &single
+                    && *kept == key
+                {
+                    return Some(spectrum.clone());
+                }
+                let spectrum = of_capture(source)?;
+                single = Some((key, spectrum.clone()));
+                Some(spectrum)
+            })
+        } else if let Some(source) = source {
+            // Each capture goes into the mean once, however often it is
+            // drawn. The mean is of one thing and of captures that followed
+            // each other: not of what was before another view was shown.
+            let made_of = (source.0.channel, source.1.to_bits(), self.math);
+            let (last, last_made_of) = averaged.unzip();
+            let new = last != Some(self.captures);
+            let other = last_made_of != Some(made_of);
+            if other || (new && last.is_none_or(|last| self.captures != last + 1)) {
+                average.clear();
+            }
+            if (new || other)
+                && let Some(spectrum) = of_capture(source)
+            {
+                average.add(&spectrum, self.spectrum_captures);
+            }
+            averaged = Some((self.captures, made_of));
+            average.spectrum()
+        } else {
+            None
+        };
+        let average_count = average.count();
+
+        let mut lines = Vec::new();
+        let mut mark = None;
+        let mut x_labels = Vec::new();
+        let mut y_labels = Vec::new();
+        let mut caption = "Spectrum".to_owned();
+        // The unit of the levels, what the spectrum is of and its peak.
+        let mut peak = None;
+        if let (Some((trace, per_div, unit)), Some(spectrum)) = (source, &spectrum) {
+            let name = if trace.channel == MATH_CHANNEL {
+                "Math".to_owned()
+            } else {
+                format!("CH{}", trace.channel)
+            };
+            // dB of one volt RMS only if it is volts.
+            let db = if unit == "V" { "dBV" } else { "dB" };
+            // The largest sine the screen takes, four divisions of
+            // amplitude, is to stay below the top.
+            let full = 20.0 * (V_DIVS / 2.0 * per_div * std::f32::consts::FRAC_1_SQRT_2).log10();
+            let top = (full / DB_PER_DIV).ceil() * DB_PER_DIV;
+            let bottom = top - V_DIVS * DB_PER_DIV;
+            let span = spectrum.step * (spectrum.db.len() - 1) as f64;
+            let x_of = |frequency: f64| (frequency / span) as f32 * H_DIVS;
+            let y_of = |level: f32| (level - bottom) / DB_PER_DIV;
+
+            lines.push(GraphLine {
+                color: screen::color_of(trace.channel),
+                points: spectrum
+                    .db
+                    .iter()
+                    .enumerate()
+                    .map(|(bin, &level)| [x_of(bin as f64 * spectrum.step), y_of(level).max(0.0)])
+                    .collect(),
+            });
+            for div in (0..=H_DIVS as usize).step_by(2) {
+                let frequency = span * div as f64 / H_DIVS as f64;
+                let label = if div == 0 {
+                    "0 Hz".to_owned()
+                } else {
+                    format_si(frequency, "Hz")
+                };
+                x_labels.push((div as f32, label));
+            }
+            for div in 0..=V_DIVS as usize {
+                let level = bottom + div as f32 * DB_PER_DIV;
+                y_labels.push((div as f32, format!("{:.0}", level)));
+            }
+            caption = format!(
+                "Spectrum of {}    {} dB/div, in {}    {}",
+                name,
+                DB_PER_DIV,
+                db,
+                format_si(
+                    spectrum.step * spectrum.db.len().saturating_sub(1) as f64 * 2.0,
+                    "Sa/s"
+                ),
+            );
+            if self.spectrum_captures > 1 {
+                caption += &format!(
+                    "    mean of {} of {}",
+                    average_count, self.spectrum_captures
+                );
+            }
+            if let Some((frequency, level)) = spectrum.peak {
+                mark = Some([x_of(frequency), y_of(level)]);
+            }
+            let made_of = (trace.channel, per_div.to_bits(), self.math);
+            peak = Some((db, made_of, spectrum.peak));
+        }
+
+        self.spectrum_average = average;
+        self.spectrum_averaged = averaged;
+        self.spectrum_single = single;
+
+        // Told as the measurements are, three times a second: the mark on
+        // the graph stays with the line drawn.
+        let told =
+            peak.and_then(|(db, made_of, peak)| {
+                let of = (
+                    self.captures,
+                    self.settings.clone(),
+                    made_of,
+                    self.spectrum_captures,
+                );
+                if self.peak_readout_of.as_ref() != Some(&of) {
+                    if self.peak_readout_of.as_ref().is_none_or(
+                        |(_, settings, made_of, captures)| {
+                            (settings, made_of, captures) != (&of.1, &of.2, &of.3)
+                        },
+                    ) {
+                        self.peak_readout.clear();
+                    }
+                    let values = match peak {
+                        Some((frequency, level)) => vec![Some(frequency), Some(level as f64)],
+                        None => vec![None, None],
+                    };
+                    self.peak_readout.add(vec![(made_of.0, values)]);
+                    self.peak_readout_of = Some(of);
+                }
+                if let Some(due) = self.peak_readout.update(Instant::now()) {
+                    ui.ctx().request_repaint_after(due);
+                }
+                let values = self.peak_readout.row(made_of.0)?;
+                Some(format!(
+                    "Peak {}   {:.1} {}",
+                    format_si(values[0]?, "Hz"),
+                    values[1]?,
+                    db
+                ))
+            });
+
+        screen::show_graph(
+            ui,
+            size,
+            &Graph {
+                h_divs: H_DIVS as usize,
+                v_divs: V_DIVS as usize,
+                square: false,
+                axes: false,
+                lines: &lines,
+                mark,
+                x_labels: &x_labels,
+                y_labels: &y_labels,
+                message: lines.is_empty().then_some("No data captured yet."),
+                caption: &caption,
+                state,
+                state_color,
+            },
+        );
+        told
+    }
+}

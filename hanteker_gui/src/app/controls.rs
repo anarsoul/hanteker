@@ -1,0 +1,209 @@
+//! The panel of the controls of the scope.
+
+use eframe::egui::{self, RichText};
+use hanteker_lib::device::cfg::{
+    AwgType, Coupling, Probe, Scale, TimeScale, TriggerMode, TriggerSlope,
+};
+
+use crate::device::CaptureRate;
+use crate::format::{format_scale, pretty_unit};
+use crate::screen::CHANNEL_COLORS;
+use crate::settings::{H_DIVS, NUM_CHANNELS, V_DIVS};
+
+use super::{HantekerApp, frequency_control, grid, section, stepper};
+
+const CAPTURE_RATE_HINT: &str = "After every capture that is read the device sets its inputs \
+     anew, with a pulse on their relays. The stock firmware takes 100 ms a channel for that, \
+     which is four or five captures in a second. Fast takes 10 ms of pulse and 10 ms of \
+     waiting, Fastest 5 and 5, and both leave out a channel that is off. If the traces are \
+     not where they are with Stock, or the device clicks while it captures, go back to Stock.";
+
+fn capture_rate_label(rate: CaptureRate) -> &'static str {
+    match rate {
+        CaptureRate::Stock => "Stock",
+        CaptureRate::Fast => "Fast",
+        CaptureRate::Fastest => "Fastest",
+    }
+}
+
+impl HantekerApp {
+    pub(super) fn controls(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for idx in 0..NUM_CHANNELS {
+                self.channel_controls(ui, idx);
+            }
+            self.horizontal_controls(ui);
+            self.trigger_controls(ui);
+            if self.connected() && self.has_generator == Some(false) {
+                self.test_signal_controls(ui);
+            }
+        });
+    }
+
+    /// The square that a device without a generator puts out instead.
+    pub(super) fn test_signal_controls(&mut self, ui: &mut egui::Ui) {
+        // Until the device has told its frequency there is nothing to change.
+        let known = self.test_signal_applied.is_some();
+        let max = AwgType::Square.max_frequency();
+        let signal = &mut self.test_signal;
+        section(ui, "Test signal", None, |ui| {
+            ui.add_enabled_ui(known, |ui| {
+                grid(ui, "test_signal", |ui| {
+                    ui.label("Frequency");
+                    frequency_control(ui, &mut signal.frequency_hz, max);
+                    ui.end_row();
+
+                    ui.label("High");
+                    ui.add(egui::Slider::new(&mut signal.duty, 0..=100).suffix(" %"));
+                    ui.end_row();
+                });
+            });
+        });
+        signal.frequency_hz = signal.frequency_hz.clamp(1, max);
+        signal.duty = signal.duty.min(100);
+    }
+
+    pub(super) fn channel_controls(&mut self, ui: &mut egui::Ui, idx: usize) {
+        let color = CHANNEL_COLORS[idx];
+        let channel = &mut self.settings.channels[idx];
+        // The scale is told with the probe in it, as on the device.
+        let probe = channel.probe.clone();
+        section(ui, &format!("Channel {}", idx + 1), Some(color), |ui| {
+            ui.checkbox(&mut channel.enabled, "Enabled");
+            ui.add_enabled_ui(channel.enabled, |ui| {
+                grid(ui, ("channel", idx), |ui| {
+                    ui.label("Scale");
+                    stepper(
+                        ui,
+                        ("scale", idx),
+                        &mut channel.scale,
+                        Scale::my_iter(),
+                        |v| format!("{}/div", format_scale(v, &probe)),
+                    );
+                    ui.end_row();
+
+                    ui.label("Position");
+                    ui.add(
+                        egui::Slider::new(&mut channel.offset_div, -V_DIVS / 2.0..=V_DIVS / 2.0)
+                            .step_by(0.04)
+                            .fixed_decimals(2)
+                            .suffix(" div"),
+                    );
+                    ui.end_row();
+
+                    ui.label("Coupling");
+                    ui.horizontal(|ui| {
+                        for option in Coupling::my_iter() {
+                            let text = option.to_string();
+                            ui.selectable_value(&mut channel.coupling, option, text);
+                        }
+                    });
+                    ui.end_row();
+
+                    ui.label("Probe");
+                    ui.horizontal(|ui| {
+                        for option in Probe::my_iter() {
+                            let text = option.to_string().to_lowercase();
+                            ui.selectable_value(&mut channel.probe, option, text);
+                        }
+                    });
+                    ui.end_row();
+
+                    ui.label("Bandwidth");
+                    ui.checkbox(&mut channel.bw_limit, "Limit");
+                    ui.end_row();
+                });
+            });
+        });
+    }
+
+    pub(super) fn horizontal_controls(&mut self, ui: &mut egui::Ui) {
+        // Only a patched firmware lets it be chosen.
+        let can_set_rate = self.connected() && self.patch.is_some_and(|patch| patch.restart_timing);
+        let capture_rate = &mut self.capture_rate;
+        let settings = &mut self.settings;
+        section(ui, "Horizontal", None, |ui| {
+            grid(ui, "horizontal", |ui| {
+                ui.label("Time base");
+                stepper(
+                    ui,
+                    "time_scale",
+                    &mut settings.time_scale,
+                    TimeScale::my_iter(),
+                    |v| format!("{}/div", pretty_unit(v)),
+                );
+                ui.end_row();
+
+                ui.label("Position");
+                ui.add(
+                    egui::Slider::new(&mut settings.time_offset_div, -H_DIVS / 2.0..=H_DIVS / 2.0)
+                        .step_by(0.04)
+                        .fixed_decimals(2)
+                        .suffix(" div"),
+                );
+                ui.end_row();
+
+                if can_set_rate {
+                    ui.label("Capture rate").on_hover_text(CAPTURE_RATE_HINT);
+                    egui::ComboBox::from_id_salt("capture_rate")
+                        .width(110.0)
+                        .selected_text(capture_rate_label(*capture_rate))
+                        .show_ui(ui, |ui| {
+                            for rate in CaptureRate::ALL {
+                                ui.selectable_value(capture_rate, rate, capture_rate_label(rate));
+                            }
+                        })
+                        .response
+                        .on_hover_text(CAPTURE_RATE_HINT);
+                    ui.end_row();
+                }
+            });
+        });
+    }
+
+    pub(super) fn trigger_controls(&mut self, ui: &mut egui::Ui) {
+        let settings = &mut self.settings;
+        section(ui, "Trigger", None, |ui| {
+            grid(ui, "trigger", |ui| {
+                ui.label("Source");
+                ui.horizontal(|ui| {
+                    for ch in 1..=NUM_CHANNELS {
+                        let text = RichText::new(format!("CH{}", ch)).color(CHANNEL_COLORS[ch - 1]);
+                        ui.selectable_value(&mut settings.trigger_source, ch, text);
+                    }
+                });
+                ui.end_row();
+
+                ui.label("Mode");
+                ui.horizontal(|ui| {
+                    for option in TriggerMode::my_iter() {
+                        let text = option.to_string();
+                        ui.selectable_value(&mut settings.trigger_mode, option, text);
+                    }
+                });
+                ui.end_row();
+
+                ui.label("Slope");
+                ui.horizontal(|ui| {
+                    for option in TriggerSlope::my_iter() {
+                        let text = option.to_string();
+                        ui.selectable_value(&mut settings.trigger_slope, option, text);
+                    }
+                });
+                ui.end_row();
+
+                ui.label("Level");
+                ui.add(
+                    egui::Slider::new(
+                        &mut settings.trigger_level_div,
+                        -V_DIVS / 2.0..=V_DIVS / 2.0,
+                    )
+                    .step_by(0.04)
+                    .fixed_decimals(2)
+                    .suffix(" div"),
+                );
+                ui.end_row();
+            });
+        });
+    }
+}

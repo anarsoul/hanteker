@@ -46,7 +46,12 @@ A cargo workspace of three crates, edition 2024, all of the same version.
 - `settings.rs`: `Settings` and `AwgSettings`, what the controls show. `diff`
   against what was applied gives the `Action`s for the worker; what is read
   from the device is taken over here.
-- `app.rs`: `HantekerApp`, the window: controls, keys, status bar, the views.
+- `app.rs`: `HantekerApp`, the window: what it has of the device, the
+  toolbar, keys, status bar and the screen with its views. Below it, in
+  `app/`, parts of `HantekerApp` that see its fields: `controls.rs`, the
+  panel of the controls; `readout.rs`, the measurements; `spectrum.rs`, the
+  view of the spectrum; `awg.rs`, the `Generator` tab; `dmm.rs`, the
+  reading of the multimeter.
 - `screen.rs`: drawing of the scope screen, traces, markers, cursors, and of
   the XY and spectrum graphs. sin(x)/x interpolation.
 - `retain.rs`: the traces of past captures, kept as a picture of how often
