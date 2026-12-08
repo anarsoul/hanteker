@@ -26,7 +26,7 @@ Both are in the [same repository](https://github.com/hkoosha/hanteker):
 - a CLI, [hanteker\_cli](https://crates.io/crates/hanteker_cli)
 - a GUI, `hanteker_gui`
 
-Tested with a Hantek 2C72, on Linux and Mac.
+Tested with a Hantek 2C72, on Linux, macOS and Windows.
 
 ### Disclaimer
 I take no responsibility if this app breaks your oscilloscope! use at your own risk.

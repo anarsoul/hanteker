@@ -20,14 +20,16 @@ title of the window too.
 
 ![The scope: a PDM stream with the traces of past captures retained, measurements and cursors](screenshots/time.png)
 
-On connect the controls take over the settings of the device. What is
+On connect the device is switched to the scope, and the controls take over
+its settings. What is
 changed on the device itself afterwards they take over when the window gets
 the focus or the pointer. The device does not tell, it has to be asked, and
 it ignores the first key pressed on it after every question: asking all the
 time would make its keys useless.
 
 `Run` captures with the scope, or reads the multimeter if the device is
-switched to that: its reading is shown with minimum, maximum and average.
+switched to that: its reading is shown with minimum, maximum and average,
+which `Reset` starts anew.
 While it runs the device is locked, its keys and its screen are off. It then
 has nothing to do but to answer, and sends captures about a hundred times as
 fast. `Stop` unlocks it, and leaves the scope running or stopped as it was
@@ -48,6 +50,8 @@ and 5, and both leave out a channel that is off. The shorter timings were
 tried on one device, a 2C72. If the
 traces are not where they are with `Stock`, or the device clicks while it
 captures, go back to `Stock`. The device is told so only while `Run` is on.
+`Fast` is what is chosen until something else is: a device with the patch
+captures so from the first `Run`.
 
 ![The multimeter: a reading with minimum, maximum and average](screenshots/multimeter.png)
 
@@ -69,14 +73,15 @@ to print it to. It is what to attach to a bug report.
 Warnings go to the standard error, and more with `RUST_LOG` set, as
 `RUST_LOG=debug`. `--log FILE` writes the log to a file instead, made anew
 at every start: for Windows, where the program has no console.
-The log tells the GPU adapter that draws the window: its name, backend,
-type and driver.
+A file has more than the warnings, as with `RUST_LOG=info`, and among it
+the GPU adapter that draws the window: its name, backend, type and driver.
 
 `--fallback-adapter` draws without the GPU, with a software adapter:
 llvmpipe on Linux, WARP on Windows. The program takes one by itself where
 the GPU fails as the window is made.
 
-There are keys for what is used most, as long as nothing is being typed in:
+There are keys for what is used most, as long as nothing is being typed in;
+`Ctrl` is `Cmd` on a Mac:
 
 | Key | |
 | --- | --- |
@@ -96,16 +101,18 @@ There are keys for what is used most, as long as nothing is being typed in:
 The size of the window, the cursors, the capture rate, `Retain` with
 `Graded`, `Histogram` with `Log`, what `Measure` has chosen and whether it
 is shown, the window, the scale, the top, the markers and the cursors of
-the spectrum, and the folder of the last file saved are remembered for the
-next start, in
+the spectrum, the folder of the last file saved and whether the MCP server
+is on are remembered for the next start, in
 `hanteker/gui.conf` where the settings of programs are kept: `~/.config` on
 Linux.
 
 `Presets`, at the right of the toolbar, keeps the settings under a name and
 sets them again: those of the scope, which are the device's, and how the
-capture is shown, the view, the math trace, the cursors, `Retain`, the
-measurements, the histogram and what is chosen for the spectrum. `Save as…`
-asks for the name; one of that name is replaced. A preset is a file of
+capture is shown, the view, the math trace, `Smooth`, the cursors, `Retain`,
+the measurements, the histogram and, of the spectrum, the window, the scale,
+the top, the markers and the cursors: not which trace it is of, nor
+`Average`. `Save as…` asks for the name; one of that name is replaced.
+`Delete` takes one away, with no device too. A preset is a file of
 lines, a name and a value each, `NAME.conf` in `hanteker/presets` next to
 `gui.conf`: it can be copied, given away and changed by hand, and one that
 has only some of the lines sets only those. The settings being the
@@ -154,7 +161,7 @@ are fewer samples on the screen the faster the time base, down to fifteen at
 on the curve between them is the one sin(x)/x interpolation gives, which is
 what the signal was if it had nothing at 125 MHz and above; with it off they
 are joined by straight lines. The measurements are taken from the samples
-either way.
+either way, but for `Rise` and `Fall`, which are of the curve.
 
 `Retain` keeps the traces of the captures before on the screen, under the
 one of the last: for a second, for five, or with `∞` until `Clear` is
@@ -190,7 +197,8 @@ of how many captures it is, and the mean and the spread of each trace, as
 volts. With `Log` the bars are by the logarithm of how often, five decades
 of it, so that a level taken once in a thousand samples shows next to the
 usual ones. The samples have 25 levels to the division, and each has a bar
-of its own.
+of its own. It is for the `Time` view, as `Retain` is: the key `H` goes
+there.
 
 The device does not filter before it samples, and for a slow time base it
 takes every so-manieth sample and leaves the others out. What a signal has
@@ -200,7 +208,7 @@ level to its high one, and its spectrum is flat and looks like a signal.
 
 The header of the screen tells the sample rate. Wherever half of it is
 below what the input lets through, 70 MHz, 40 MHz on a 2x42, or 20 MHz with
-`Bandwidth Limit`, a signal can be aliased: with 70 MHz that is so from
+the `Limit` of `Bandwidth`, a signal can be aliased: with 70 MHz that is so from
 1 µs per division on, with the limit from 5 µs. That alone is not worth a
 warning. The header says `Aliasing likely` instead of the rate if the
 samples of the capture have little to do with each other, which a signal at
@@ -286,8 +294,8 @@ scale of each channel.
 
 `Time`, `XY` and `Spectrum` in the toolbar choose what the screen shows of
 a capture. `Time` is volts over time. `XY` is channel 2 over channel 1.
-`Spectrum` is the levels of the frequencies in the capture of one trace, up
-to half the sample rate, in dB of one volt RMS: it is made of all 1200
+`Spectrum` is the levels of the frequencies in the capture of one trace,
+the one chosen with `Of`, up to half the sample rate, in dB of one volt RMS: it is made of all 1200
 samples of the capture, and the highest peak is marked
 and told in the corner of the graph, the latter as the measurements are:
 three times a second, as a mean. `Average` shows the mean of the spectra of
@@ -325,7 +333,7 @@ three times a second, as the peak does.
 ![The spectrum of the PDM stream at 2 µs per division, Average at 16 captures, its peak marked and told](screenshots/spectrum.png)
 
 `Math`, after the channels, adds a trace computed from both of them, in
-volts: their sum, their difference or their product. It is drawn around the
+volts: their sum, their difference, either way, or their product. It is drawn around the
 centre of the screen, at the larger of the two scales, or at the product of
 the scales if it is one. It needs both channels on.
 
