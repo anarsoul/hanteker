@@ -1498,8 +1498,29 @@ impl HantekerApp {
             .map(|(idx, channel)| Marker {
                 channel: idx + 1,
                 div: channel.offset_div,
+                told: format!(
+                    "CH{} {:+.2} div, {}",
+                    idx + 1,
+                    channel.offset_div,
+                    format_volts(
+                        channel.offset_div
+                            * channel.scale.raw_value()
+                            * probe_factor(&channel.probe)
+                    )
+                ),
             })
             .collect();
+
+        // The level of the trigger is on the screen, not in volts: what it
+        // is in those is by the scale and the position of its channel.
+        let trigger_told = {
+            let source = &settings.channels[settings.trigger_source - 1];
+            let per_div = source.scale.raw_value() * probe_factor(&source.probe);
+            format!(
+                "Trigger {}",
+                format_volts((settings.trigger_level_div - source.offset_div) * per_div)
+            )
+        };
 
         let math = self.math_trace();
         if let Some(math) = &math {
@@ -1534,6 +1555,7 @@ impl HantekerApp {
                         trigger: Some(Marker {
                             channel: settings.trigger_source,
                             div: settings.trigger_level_div,
+                            told: trigger_told,
                         }),
                         time_div: settings.time_offset_div,
                         cursors_time: self.cursors_time_on.then_some(self.cursors_time),

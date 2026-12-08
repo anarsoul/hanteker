@@ -271,6 +271,24 @@ pub struct Marker {
     pub channel: usize,
     /// Position in divisions from the vertical centre.
     pub div: f32,
+    /// What it is at, told next to it while it is pointed at or dragged.
+    pub told: String,
+}
+
+/// What a marker is at, on the screen next to it, `right` for one at the
+/// right edge: above its line, below it where that is off the screen.
+fn tell(painter: &Painter, rect: Rect, y: f32, right: bool, text: &str, color: Color32) {
+    let galley = painter.layout_no_wrap(text.to_owned(), FontId::proportional(12.0), color);
+    let size = galley.size();
+    let x = if right {
+        rect.right() - 6.0 - size.x
+    } else {
+        rect.left() + 6.0
+    };
+    let above = y - 4.0 - size.y;
+    let at = pos2(x, if above < rect.top() { y + 4.0 } else { above });
+    painter.rect_filled(Rect::from_min_size(at, size).expand(2.0), 2.0, BACKGROUND);
+    painter.galley(at, galley, color);
 }
 
 pub struct ScreenInfo<'a> {
@@ -485,6 +503,8 @@ pub fn show(ui: &mut egui::Ui, size: egui::Vec2, info: &ScreenInfo) -> ScreenAct
     if ui.rect_contains_pointer(outer) {
         action.over = Some(Over::Screen);
     }
+    // What the marker under the pointer is at: drawn last, over the traces.
+    let mut told = None;
     // Where the marker of the trigger level takes the mouse, to the right.
     let marker_right = if strip > 0.0 {
         rect.right() + MARKER_ROOM
@@ -544,6 +564,9 @@ pub fn show(ui: &mut egui::Ui, size: egui::Vec2, info: &ScreenInfo) -> ScreenAct
         );
         if let Some(pos) = moved {
             action.trigger_level = Some(pos.map_or(0.0, |pos| div_of_y(pos.y)));
+        }
+        if scale > 1.0 {
+            told = Some((y, true, trigger.told.as_str(), color));
         }
 
         painter.extend(Shape::dashed_line(
@@ -624,6 +647,7 @@ pub fn show(ui: &mut egui::Ui, size: egui::Vec2, info: &ScreenInfo) -> ScreenAct
             true,
         );
         if scale > 1.0 {
+            told = Some((y, false, marker.told.as_str(), color));
             action.over = Some(Over::Channel(marker.channel));
         }
         if let Some(pos) = moved {
@@ -777,6 +801,10 @@ pub fn show(ui: &mut egui::Ui, size: egui::Vec2, info: &ScreenInfo) -> ScreenAct
                 CURSOR_COLOR,
             );
         }
+    }
+
+    if let Some((y, right, text, color)) = told {
+        tell(&painter, rect, y, right, text, color);
     }
 
     if let Some(histogram) = info.histogram {
