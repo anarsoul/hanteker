@@ -17,11 +17,8 @@ use super::{
     HantekerApp, Link, VERSION, firmware_told, frequency_control, grid, info, section, stepper,
 };
 
-const CAPTURE_RATE_HINT: &str = "After every capture that is read the device sets its inputs \
-     anew, with a pulse on their relays. The stock firmware takes 100 ms a channel for that, \
-     which is four or five captures in a second. Fast takes 10 ms of pulse and 10 ms of \
-     waiting, Fastest 5 and 5, and both leave out a channel that is off. If the traces are \
-     not where they are with Stock, or the device clicks while it captures, go back to Stock.";
+const CAPTURE_RATE_HINT: &str = "How fast the device starts again after a capture. Back to \
+     Stock if the traces move or the device clicks.";
 
 /// The fastest a signal of the virtual device is: what the inputs of the
 /// device it stands for let through.
@@ -68,10 +65,7 @@ impl HantekerApp {
                             }
                         })
                         .response
-                        .on_hover_text(
-                            "A trace computed from both channels, in volts. It is drawn \
-                             around the centre of the screen.",
-                        );
+                        .on_hover_text("A trace computed from both channels, in volts.");
                     ui.end_row();
                 });
             })
@@ -171,8 +165,7 @@ impl HantekerApp {
             if has_test_signal {
                 ui.add_enabled_ui(known, |ui| {
                     grid(ui, "test_signal", |ui| {
-                        let hint = "The square the device puts out in place of a generator: \
-                             its frequency, and how much of the period it is high.";
+                        let hint = "The square the device puts out in place of a generator.";
                         ui.label("Test signal").on_hover_text(hint);
                         frequency_control(ui, &mut signal.frequency_hz, max);
                         ui.end_row();
@@ -213,10 +206,7 @@ impl HantekerApp {
             }
             if ui
                 .button("Copy info")
-                .on_hover_text(
-                    "Copies the version of the program, the system and the device, for a bug \
-                     report.",
-                )
+                .on_hover_text("Copies the versions of the program, the system and the device.")
                 .clicked()
             {
                 ui.ctx().copy_text(info(device));
@@ -380,12 +370,7 @@ impl HantekerApp {
                             parse_volts(text).map(|volts| zero as f64 + volts / per_div as f64)
                         }),
                     )
-                    .on_hover_text(
-                        "In the volts of the channel the trigger is of, as far as the screen \
-                         reaches at its scale and position: the device has it as a place on \
-                         the screen, and it moves along with the channel. Type it in, or \
-                         drag the marker at the right of the screen.",
-                    );
+                    .on_hover_text("In the volts of the channel the trigger is of.");
                     half = ui
                         .add_enabled(can_half, egui::Button::new("50 %"))
                         .on_hover_text(

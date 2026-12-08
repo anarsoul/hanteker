@@ -929,10 +929,7 @@ impl HantekerApp {
                 }
                 if ui
                     .add_enabled(self.can_auto(), egui::Button::new("Auto"))
-                    .on_hover_text(
-                        "Lets the device find settings that show the signal, as its Auto key \
-                         does. It takes about a quarter of a minute. Not while it runs. A",
-                    )
+                    .on_hover_text("Lets the device find settings that show the signal. A")
                     .clicked()
                 {
                     self.auto_set();
@@ -977,10 +974,7 @@ impl HantekerApp {
                     }
                     if ui
                         .button("CSV")
-                        .on_hover_text(
-                            "Saves the samples on the screen: the time from the trigger \
-                             point and the volts of each channel. Ctrl+S",
-                        )
+                        .on_hover_text("Saves the samples on the screen. Ctrl+S")
                         .clicked()
                     {
                         self.export_csv(ui.ctx());
@@ -1842,11 +1836,7 @@ impl HantekerApp {
         );
         let rect = egui::Rect::from_min_max(egui::pos2(start, top), end.max);
         ui.interact(rect, ui.scope_id().with("graded"), egui::Sense::hover())
-            .on_hover_text(
-                "How many of the retained traces passed a place of the screen, from one \
-                 to the most that passed any. Each step of colour is as many times more: \
-                 what is rare shows next to what is not.",
-            );
+            .on_hover_text("How many of the retained traces passed a place of the screen.");
     }
 
     /// Says in the header of the screen, left of the state, at what rate
@@ -1897,27 +1887,15 @@ impl HantekerApp {
         let hover = match &aliasing {
             Some(aliasing) => {
                 let nyquist = format_si(aliasing.nyquist_hz, "Hz");
-                let seen = if aliasing.likely {
-                    "The samples of a capture had little to do with each other: it looks \
-                     like a signal at or above that frequency."
-                } else {
-                    "The last captures do not look like it."
-                };
                 format!(
-                    "The device samples at {rate} at this time base and does not \
-                     filter before: what the signal has above half of that, {nyquist}, \
-                     would show as something slower, in the trace and in the spectrum. \
-                     The input lets through up to {}.\n\n{seen}\n\nA faster time base \
-                     samples faster. With `Bandwidth Limit` the input ends at {}. For \
-                     what is far below, like the audio in a stream of bits, a low-pass \
-                     filter before the probe is what helps.",
+                    "Sampled at {rate}: what the signal has above {nyquist} shows as \
+                     something slower, and the input lets through up to {}. A faster time \
+                     base samples faster.",
                     format_si(aliasing.bandwidth_hz, "Hz"),
-                    format_si(BANDWIDTH_LIMITED_HZ, "Hz"),
                 )
             }
             None => format!(
-                "The device samples at {rate} at this time base. Half of that, {}, is \
-                 not below what the input lets through: nothing can be aliased.",
+                "Sampled at {rate}: the input lets nothing through above half of that, {}.",
                 format_si(rate_hz / 2.0, "Hz"),
             ),
         };
@@ -2032,7 +2010,7 @@ impl HantekerApp {
     fn shown_row(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.measures_on, "")
-                .on_hover_text("Shows the measurements, or leaves their room to the screen. M");
+                .on_hover_text("Shows the measurements. M");
             self.measure_menu(ui);
             ui.separator();
 
@@ -2041,10 +2019,8 @@ impl HantekerApp {
                 return;
             }
 
-            ui.checkbox(&mut self.smooth, "Smooth").on_hover_text(
-                "Below 500 ns per division the samples are far apart. This draws the \
-                 curve sin(x)/x interpolation puts through them, not straight lines.",
-            );
+            ui.checkbox(&mut self.smooth, "Smooth")
+                .on_hover_text("Joins the samples with the curve of sin(x)/x interpolation.");
             if self.view != View::Time {
                 return;
             }
@@ -2061,19 +2037,16 @@ impl HantekerApp {
                 .response
                 .on_hover_text(
                     "Keeps the traces of the captures before on the screen, for this long \
-                     or for good: brighter where they pass often. It shows an eye, and \
-                     what happens once in many captures. A change of the settings starts \
-                     it anew.",
+                     or for good, brighter where they pass often: an eye, and what happens \
+                     once in many captures.",
                 );
             if self.retain != Retain::Off
                 && ui
                     .checkbox(&mut self.retain_graded, "Graded")
                     .on_hover_text(
-                        "Shows the retained traces in colours for how often they pass \
-                         a place, violet where one did to red where most do, in \
-                         place of the colours of the channels: which widths of a \
-                         pulse are the usual ones and which the rare, how far an \
-                         edge moves and where it mostly is.",
+                        "Shows the retained traces in colours for how often they pass a \
+                         place, violet where one did to red where most do, in place of the \
+                         colours of the channels.",
                     )
                     .changed()
             {
@@ -2087,19 +2060,14 @@ impl HantekerApp {
                      cursors if they are on. H",
                 );
             if self.histogram_on {
-                ui.checkbox(&mut self.histogram_log, "Log").on_hover_text(
-                    "Bars by the logarithm of how often, five decades of it: the rare \
-                     levels next to the common ones.",
-                );
+                ui.checkbox(&mut self.histogram_log, "Log")
+                    .on_hover_text("Bars by the logarithm of how often.");
             }
             if self.retain != Retain::Off || self.gathers() {
                 ui.separator();
                 if ui
                     .button("Clear")
-                    .on_hover_text(
-                        "Starts the retained traces and the histogram anew, of the \
-                         captures from now on.",
-                    )
+                    .on_hover_text("Starts the retained traces and the histogram anew.")
                     .clicked()
                 {
                     self.clear_retained();
@@ -2118,12 +2086,7 @@ impl HantekerApp {
         ui.horizontal(|ui| {
             if spectrum {
                 ui.checkbox(&mut self.cursors_time_on, name("Markers"))
-                    .on_hover_text(
-                        "Two markers to drag along the spectrum, on the highest peak and \
-                         twice its frequency until then. Each reads the frequency and the \
-                         level of the highest point within a few points of it: it holds \
-                         onto a peak it is near.",
-                    );
+                    .on_hover_text("Two markers to drag along the spectrum.");
                 if self.cursors_time_on {
                     self.marker_readout(ui);
                 }

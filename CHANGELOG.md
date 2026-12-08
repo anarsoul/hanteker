@@ -71,6 +71,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - GUI: far less work for each capture: the window is drawn once for one,
   not twice, the retained traces and the spectrum take a fraction of what
   they did.
+- GUI: what is told when a control is pointed at is a line or a few, of
+  what it is and what to choose: the rest is in README.
 
 ### Fixed
 

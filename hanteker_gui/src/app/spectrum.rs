@@ -417,11 +417,7 @@ impl HantekerApp {
                 }
             })
             .response
-            .on_hover_text(
-                "Shows the mean of the spectra of the last captures. What is in one \
-                 capture and not in the next evens out: noise, and the harmonics an \
-                 edge makes that falls between two samples.",
-            );
+            .on_hover_text("The mean of the spectra of the last captures.");
         ui.separator();
         ui.label("Window");
         egui::ComboBox::from_id_salt("spectrum_window")
@@ -446,9 +442,7 @@ impl HantekerApp {
                 }
             });
         ui.separator();
-        let hint = "The level at the top of the graph. Auto has the largest sine the \
-                    screen takes below it. Drag the levels on the left of the graph to \
-                    move them; a double click there is Auto.";
+        let hint = "The level at the top of the graph.";
         ui.label("Top").on_hover_text(hint);
         let mut auto = self.spectrum_ref.is_none();
         if ui.checkbox(&mut auto, "Auto").on_hover_text(hint).changed() {
@@ -497,11 +491,7 @@ impl HantekerApp {
                 !follows || self.spectrum_marks.following.is_some(),
                 egui::Button::new("To peak").selected(follows),
             )
-            .on_hover_text(
-                "While pressed, M1 is on the highest peak and M2 on twice its \
-                 frequency, its second harmonic, and they stay with them. Released, \
-                 they stay where they are. Dragging a marker releases it.",
-            )
+            .on_hover_text("Keeps M1 on the highest peak and M2 on twice its frequency.")
             .clicked()
         {
             self.spectrum_markers = if follows {

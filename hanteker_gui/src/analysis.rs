@@ -200,15 +200,8 @@ impl Window {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Rectangular => {
-                "No window: the narrowest peak, but what does not fit the capture a whole \
-                 number of times spreads far. For what fits it exactly, and for what is \
-                 all within the capture, as a burst."
-            }
-            Self::Hann => {
-                "A narrow peak and little spread: the one for most signals. A sine between \
-                 two frequencies of the spectrum shows up to 1.4 dB too low."
-            }
+            Self::Rectangular => "No window: the narrowest peak and the most spread.",
+            Self::Hann => "A narrow peak and little spread: the one for most signals.",
         }
     }
 
