@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use eframe::egui::{self, Color32};
 
-use crate::analysis::{Math, MathOp};
+use crate::analysis::{Math, MathOp, Window};
 use crate::format::format_si;
 use crate::screen::{Graph, GraphLine, MATH_CHANNEL, Trace};
 use crate::settings::{H_DIVS, Settings, V_DIVS};
@@ -40,6 +40,7 @@ pub(super) struct PeakOf {
     settings: Settings,
     made_of: SpectrumOf,
     captures: usize,
+    window: Window,
     markers: Option<Option<[f64; 2]>>,
 }
 
@@ -98,7 +99,11 @@ impl HantekerApp {
         let time_scale = self.settings.time_scale.secs_per_div();
         let of_capture = |(trace, per_div, _): (&Trace, f32, &str)| {
             let values: Vec<f32> = trace.whole.iter().map(|div| div * per_div).collect();
-            analysis::spectrum(&values, trace.per_div as f64 / time_scale)
+            analysis::spectrum(
+                &values,
+                trace.per_div as f64 / time_scale,
+                self.spectrum_window,
+            )
         };
         let spectrum = if self.spectrum_captures <= 1 {
             average.clear();
@@ -109,6 +114,7 @@ impl HantekerApp {
                 let key = (self.captures, made_of, time_scale.to_bits());
                 if let Some((kept, spectrum)) = &single
                     && *kept == key
+                    && spectrum.window == self.spectrum_window
                 {
                     return Some(spectrum.clone());
                 }
@@ -123,7 +129,9 @@ impl HantekerApp {
             let made_of = (source.0.channel, source.1.to_bits(), self.math);
             let (last, last_made_of) = averaged.unzip();
             let new = last != Some(self.captures);
-            let other = last_made_of != Some(made_of);
+            // Nor of what another window made.
+            let other = last_made_of != Some(made_of)
+                || (average.count() > 0 && average.window() != self.spectrum_window);
             if other || (new && last.is_none_or(|last| self.captures != last + 1)) {
                 average.clear();
             }
@@ -263,6 +271,7 @@ impl HantekerApp {
                     settings: self.settings.clone(),
                     made_of,
                     captures: self.spectrum_captures,
+                    window: self.spectrum_window,
                     markers: self.cursors_time_on.then_some(self.spectrum_markers),
                 },
             );
@@ -395,6 +404,19 @@ impl HantekerApp {
                  capture and not in the next evens out: noise, and the harmonics an \
                  edge makes that falls between two samples.",
             );
+        ui.separator();
+        ui.label("Window");
+        egui::ComboBox::from_id_salt("spectrum_window")
+            .width(96.0)
+            .selected_text(self.spectrum_window.label())
+            .show_ui(ui, |ui| {
+                for window in Window::ALL {
+                    ui.selectable_value(&mut self.spectrum_window, window, window.label())
+                        .on_hover_text(window.hint());
+                }
+            })
+            .response
+            .on_hover_text(self.spectrum_window.hint());
         ui.separator();
         ui.label("Scale");
         egui::ComboBox::from_id_salt("spectrum_db_per_div")

@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::analysis::Window;
 use crate::app::SPECTRUM_DB_PER_DIV;
 use crate::device::CaptureRate;
 use crate::measure::Measure;
@@ -28,6 +29,8 @@ pub struct State {
     /// Whether the measurements are shown, or leave their room to the
     /// screen.
     pub measures_on: bool,
+    /// What the samples are weighted with for the spectrum.
+    pub spectrum_window: Window,
     /// How many dB a division of the spectrum is.
     pub spectrum_db_per_div: f32,
     /// The level at the top of the spectrum, if it was put there.
@@ -52,6 +55,7 @@ impl Default for State {
             retain_graded: false,
             measures: Measure::DEFAULT.to_vec(),
             measures_on: true,
+            spectrum_window: Window::Hann,
             spectrum_db_per_div: 10.0,
             spectrum_ref: None,
             spectrum_markers: None,
@@ -90,6 +94,10 @@ impl State {
                 "retain" => state.retain = Retain::from_name(value).unwrap_or(state.retain),
                 "retain_graded" => state.retain_graded = value == "true",
                 "measures_on" => state.measures_on = value != "false",
+                "spectrum_window" => {
+                    state.spectrum_window =
+                        Window::from_name(value).unwrap_or(state.spectrum_window)
+                }
                 "spectrum_db_per_div" => {
                     state.spectrum_db_per_div = value
                         .parse()
@@ -150,6 +158,7 @@ impl State {
         let measures: Vec<&str> = self.measures.iter().map(|measure| measure.name()).collect();
         text += &format!("measures={}\n", measures.join(","));
         text += &format!("measures_on={}\n", self.measures_on);
+        text += &format!("spectrum_window={}\n", self.spectrum_window.name());
         text += &format!("spectrum_db_per_div={}\n", self.spectrum_db_per_div);
         if let Some(top) = self.spectrum_ref {
             text += &format!("spectrum_ref={top}\n");
@@ -222,6 +231,7 @@ mod tests {
             retain_graded: true,
             measures: vec![Measure::Vpp, Measure::Duty],
             measures_on: false,
+            spectrum_window: Window::Rectangular,
             spectrum_db_per_div: 20.0,
             spectrum_ref: Some(-15.0),
             spectrum_markers: Some([1250.5, 3e6]),
@@ -246,7 +256,7 @@ mod tests {
     fn bad_text() {
         let state = State::from_text(
             "window=0 100\ncursors_time=1 nan\nnonsense\nwhat=ever\ncapture_rate=warp\nretain=a while\n\
-             spectrum_db_per_div=3\nspectrum_ref=inf\n\
+             spectrum_window=kaiser\nspectrum_db_per_div=3\nspectrum_ref=inf\n\
              spectrum_markers=-5 7\nspectrum_levels=1 inf\n",
         );
         assert_eq!(state, State::default());
