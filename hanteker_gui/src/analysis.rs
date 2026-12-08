@@ -61,6 +61,21 @@ impl MathOp {
         MathOp::Mul,
     ];
 
+    /// The name it is kept by in a preset.
+    pub fn name(self) -> &'static str {
+        match self {
+            MathOp::Off => "off",
+            MathOp::Add => "add",
+            MathOp::Sub => "sub",
+            MathOp::SubReverse => "sub_reverse",
+            MathOp::Mul => "mul",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|op| op.name() == name)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             MathOp::Off => "Off",

@@ -49,14 +49,15 @@ A cargo workspace of three crates, edition 2024, all of the same version.
   channels than asked for, unlocks it on `Quit`.
 - `settings.rs`: `Settings` and `AwgSettings`, what the controls show. `diff`
   against what was applied gives the `Action`s for the worker; what is read
-  from the device is taken over here.
+  from the device is taken over here. The settings of the scope as
+  lines of text, for the presets.
 - `app.rs`: `HantekerApp`, the window: what it has of the device, the
   toolbar, keys, status bar and the screen with its views. Below it, in
   `app/`, parts of `HantekerApp` that see its fields: `controls.rs`, the
   panel of the controls; `readout.rs`, the table of the measurements;
   `spectrum.rs`, the view of the spectrum; `awg.rs`, the `Generator` tab;
   `dmm.rs`, the reading of the multimeter; `wheel.rs`, the wheel of the
-  mouse.
+  mouse; `presets.rs`, the menu of the presets and what it does.
 - `screen.rs`: drawing of the scope screen, traces, markers, cursors, and of
   the XY and spectrum graphs. sin(x)/x interpolation.
 - `retain.rs`: the traces of past captures, kept as a picture of how often
@@ -65,7 +66,8 @@ A cargo workspace of three crates, edition 2024, all of the same version.
 - `format.rs`: values as they are told, with their units.
 - `measure.rs`: measurements from the samples. `analysis.rs`: math trace and
   spectrum. `export.rs`: CSV and PNG. `state.rs`: what is remembered between
-  runs, in `hanteker/gui.conf` of the user's configuration folder.
+  runs, in `hanteker/gui.conf` of the user's configuration folder, and the
+  presets, files in `presets` next to it.
 - `report.rs`: an error that ends the program, a panic too, written to
   `error.log` and on Windows shown in a message box. A panic of the worker
   is written only: the window stays and tells of it.
