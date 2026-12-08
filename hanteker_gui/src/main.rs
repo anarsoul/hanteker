@@ -12,23 +12,117 @@ mod screen;
 mod settings;
 mod state;
 
-fn main() -> eframe::Result {
-    report::install_panic_hook();
-    pretty_env_logger::init();
+const USAGE: &str = "Usage: hanteker_gui [--connect | --run] [--log FILE] [--fallback-adapter]
 
-    let state = state::State::load();
+  --connect           connect to the device at the start
+  --run               connect, and capture
+  --log FILE          write the log to FILE, made anew
+  --fallback-adapter  draw without the GPU, with a software adapter, as
+                      is done when the GPU fails
+  --version           tell the version of the program
+  --help              tell this";
+
+/// A program of the Windows subsystem has no console: what it prints goes
+/// nowhere unless it takes that of the command line it was started from.
+#[cfg(all(windows, not(debug_assertions)))]
+fn attach_console() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    // Without a console to take, as when started from Explorer, there is
+    // nothing to be done.
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+#[cfg(not(all(windows, not(debug_assertions))))]
+fn attach_console() {}
+
+/// To the standard error, or to the file at `path`, made anew: a log of
+/// one run, where on Windows there is no console to have it from.
+fn init_log(path: Option<&str>) -> std::io::Result<()> {
+    use pretty_env_logger::env_logger::Target;
+
+    let mut builder = match path {
+        Some(path) => {
+            let file = std::fs::File::create(path)?;
+            // Colours are left out of what is not a terminal.
+            let mut builder = pretty_env_logger::formatted_timed_builder();
+            builder.target(Target::Pipe(Box::new(file)));
+            // Errors alone, which is what there is without `RUST_LOG`,
+            // would leave a file asked for empty.
+            builder.filter_level(log::LevelFilter::Info);
+            // The accessibility bus of Linux tells every byte it sends.
+            builder.filter_module("zbus", log::LevelFilter::Warn);
+            builder.filter_module("tracing", log::LevelFilter::Warn);
+            builder
+        }
+        None => {
+            let mut builder = pretty_env_logger::formatted_builder();
+            // Next to nothing here logs an error: what there is to tell of
+            // the device, a capture dropped or a thread that does not end,
+            // is a warning, and is not to need `RUST_LOG` to be seen.
+            builder.filter_level(log::LevelFilter::Warn);
+            builder
+        }
+    };
+    if let Ok(filters) = std::env::var("RUST_LOG") {
+        builder.parse_filters(&filters);
+    }
+    builder.init();
+    Ok(())
+}
+
+/// What `force_fallback_adapter` of wgpu does, which egui-wgpu always asks
+/// for as false: the first adapter that is no GPU, as llvmpipe or WARP.
+fn fallback_adapter(
+    adapters: &[eframe::wgpu::Adapter],
+    surface: Option<&eframe::wgpu::Surface<'_>>,
+) -> Result<eframe::wgpu::Adapter, String> {
+    adapters
+        .iter()
+        .find(|adapter| {
+            adapter.get_info().device_type == eframe::wgpu::DeviceType::Cpu
+                && surface.is_none_or(|surface| adapter.is_surface_supported(surface))
+        })
+        .cloned()
+        .ok_or_else(|| {
+            let found: Vec<String> = adapters
+                .iter()
+                .map(|adapter| {
+                    let info = adapter.get_info();
+                    format!("{} ({:?}, {:?})", info.name, info.backend, info.device_type)
+                })
+                .collect();
+            format!(
+                "no software adapter that can draw to the window, of: {}",
+                if found.is_empty() {
+                    "none".to_owned()
+                } else {
+                    found.join(", ")
+                }
+            )
+        })
+}
+
+/// What eframe is to make the window with; `fallback` has it take a
+/// software adapter.
+fn options(state: &state::State, fallback: bool) -> eframe::NativeOptions {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
         .expect("the icon is a PNG");
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Hanteker")
+            .with_title(format!("Hanteker - {}", app::VERSION))
             // A window on Wayland has no icon of its own: it gets that of
             // the desktop entry named as its application, hanteker.desktop.
             .with_app_id("hanteker")
             .with_icon(icon)
             // High enough for the controls of a device without a generator,
             // which are the most, to need no scrolling.
-            .with_inner_size(state.window.unwrap_or([1280.0, 740.0]))
+            .with_inner_size(state.window.unwrap_or([1280.0, 830.0]))
             // Or the window gets no more than three quarters of the screen,
             // which is less than that on the screen of a laptop.
             .with_clamp_size_to_monitor_size(false)
@@ -37,16 +131,83 @@ fn main() -> eframe::Result {
             .with_min_inner_size([1200.0, 560.0]),
         ..Default::default()
     };
+    if fallback
+        && let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup
+    {
+        setup.native_adapter_selector = Some(std::sync::Arc::new(fallback_adapter));
+    }
+    options
+}
 
-    let result = eframe::run_native(
-        "Hanteker",
-        options,
-        Box::new(|cc| Ok(Box::new(app::HantekerApp::new(cc, state)))),
-    );
+/// An argument that can not be followed.
+fn refuse(text: &str) -> ! {
+    attach_console();
+    eprintln!("{text}\n\n{USAGE}");
+    std::process::exit(2);
+}
+
+fn main() -> eframe::Result {
+    report::install_panic_hook();
+
+    let mut start = app::Start::Idle;
+    let mut log = None;
+    let mut fallback = false;
+    let mut arguments = std::env::args().skip(1);
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--connect" => start = start.max(app::Start::Connect),
+            "--run" => start = app::Start::Run,
+            "--log" => match arguments.next() {
+                Some(path) => log = Some(path),
+                None => refuse("--log: of no file"),
+            },
+            "--fallback-adapter" => fallback = true,
+            "--help" | "-h" => {
+                attach_console();
+                println!("{USAGE}");
+                return Ok(());
+            }
+            "--version" | "-V" => {
+                attach_console();
+                print!("{}", app::versions());
+                return Ok(());
+            }
+            other => refuse(&format!("{other}: not understood")),
+        }
+    }
+    if let Err(error) = init_log(log.as_deref()) {
+        refuse(&format!("--log {}: {error}", log.unwrap_or_default()));
+    }
+
+    let state = state::State::load();
+    let run = |fallback: bool| {
+        let state = state.clone();
+        eframe::run_native(
+            "Hanteker",
+            options(&state, fallback),
+            Box::new(move |cc| Ok(Box::new(app::HantekerApp::new(cc, state, start)))),
+        )
+    };
+    let result = run(fallback);
+    // wgpu failed with the adapter it took: a device it does not give, or
+    // a surface of no format, with a driver at fault. All of that is before
+    // the window is made, and eframe keeps the event loop for a second run.
+    // A search that found no adapter is not helped so, the software ones
+    // being among those wgpu chooses of, after the GPUs, without the flag.
+    let mut details = String::new();
+    if !fallback && let Err(eframe::Error::Wgpu(error)) = &result {
+        log::warn!("The window could not be made: {error}. Trying a software adapter.");
+        match run(true) {
+            Ok(()) => return Ok(()),
+            // The first error is the one to tell: the second is most often
+            // that there is no software adapter.
+            Err(second) => details = format!("With a software adapter: {second}"),
+        }
+    }
     // As when wgpu finds no adapter it can use, in a virtual machine of no
-    // 3D, or fails with the one it took.
+    // 3D, or fails with every one it tries.
     if let Err(error) = &result {
-        report::fatal(&format!("The window could not be made: {error}"), "");
+        report::fatal(&format!("The window could not be made: {error}"), &details);
     }
     result
 }

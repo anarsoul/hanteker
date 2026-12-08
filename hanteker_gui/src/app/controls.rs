@@ -10,7 +10,9 @@ use crate::format::{format_scale, pretty_unit};
 use crate::screen::CHANNEL_COLORS;
 use crate::settings::{H_DIVS, NUM_CHANNELS, V_DIVS};
 
-use super::{HantekerApp, frequency_control, grid, section, stepper};
+use super::{
+    HantekerApp, Link, VERSION, firmware_told, frequency_control, grid, info, section, stepper,
+};
 
 const CAPTURE_RATE_HINT: &str = "After every capture that is read the device sets its inputs \
      anew, with a pulse on their relays. The stock firmware takes 100 ms a channel for that, \
@@ -37,10 +39,35 @@ impl HantekerApp {
             if self.connected() && self.has_generator == Some(false) {
                 self.test_signal_controls(ui);
             }
+            self.device_controls(ui);
         });
     }
 
     /// The square that a device without a generator puts out instead.
+    /// What the program and the device are, for a bug report.
+    fn device_controls(&mut self, ui: &mut egui::Ui) {
+        let device = match &self.link {
+            Link::Connected(name) => Some((name.as_str(), self.patch)),
+            _ => None,
+        };
+        section(ui, "Device", None, |ui| {
+            ui.label(format!("Hanteker {VERSION}"));
+            if let Some((name, patch)) = device {
+                ui.label(format!("{name}, {}", firmware_told(patch)));
+            }
+            if ui
+                .button("Copy info")
+                .on_hover_text(
+                    "Copies the version of the program, the system and the device, for a bug \
+                     report.",
+                )
+                .clicked()
+            {
+                ui.ctx().copy_text(info(device));
+            }
+        });
+    }
+
     pub(super) fn test_signal_controls(&mut self, ui: &mut egui::Ui) {
         // Until the device has told its frequency there is nothing to change.
         let known = self.test_signal_applied.is_some();
