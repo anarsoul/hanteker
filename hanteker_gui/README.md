@@ -41,7 +41,11 @@ long it takes to start again after each. With the firmware patch of
 [`firmware`](../firmware/README.md) it can be told to be quicker about it,
 and there is a `Capture rate` among the horizontal controls then: `Stock`
 as without the patch, `Fast` for about 25 captures in a second and `Fastest`
-for about 35. The shorter timings were tried on one device, a 2C72. If the
+for about 35. After every capture that is read the device sets its inputs
+anew, with a pulse on their relays: the stock firmware takes 100 ms a
+channel for that, `Fast` 10 ms of pulse and 10 ms of waiting, `Fastest` 5
+and 5, and both leave out a channel that is off. The shorter timings were
+tried on one device, a 2C72. If the
 traces are not where they are with `Stock`, or the device clicks while it
 captures, go back to `Stock`. The device is told so only while `Run` is on.
 
@@ -252,7 +256,11 @@ the window is too narrow for all the columns the table goes on below.
 `Measure`, in the row below the table, chooses which of them it has. The
 box before it, and the key `M`, fold the table away and leave its room to
 the screen.
-`RMS` is of all of the signal, `AC RMS` of what it changes by, its mean
+A period is from one rising pass of the middle between the least and the
+most of the signal to the next; what is told is the mean of those on the
+screen, and the frequency is of that.
+`RMS` is of all of the signal, what heats a resistor as much as the signal
+does, `AC RMS` of what it changes by, its mean
 taken off, as a multimeter set to AC has it; both are of the whole periods
 on the screen if there are any.
 `+Width` and `-Width` are how long the signal is above and below the
@@ -291,7 +299,8 @@ mean starts anew when it is of something else.
 `Window` is what the samples are weighted with before. A frequency that
 does not fit the capture a whole number of times spreads all over the
 spectrum: `Hann` keeps it close to where it is, and is the one for most
-signals. `Rectangular` is no window, with the narrowest peak and the most
+signals; a sine between two frequencies of the spectrum shows up to 1.4 dB
+too low with it. `Rectangular` is no window, with the narrowest peak and the most
 spread: for what fits the capture exactly, or is all within it, as a
 burst. There are no others: they are for what a capture of eight bits and
 1200 samples does not show.

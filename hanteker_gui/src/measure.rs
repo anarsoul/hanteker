@@ -423,26 +423,18 @@ impl Measure {
             Self::Mean => "The mean of the samples on the screen: the DC part.",
             Self::Min => "The least of the samples on the screen.",
             Self::Max => "The most of the samples on the screen.",
-            Self::Rms => {
-                "Root mean square, of the whole periods on the screen if there are any: \
-                 what heats a resistor as much as the signal does."
-            }
+            Self::Rms => "Root mean square, of the whole periods on the screen if there are any.",
             Self::AcRms => {
-                "Root mean square with the mean taken off: of what the signal changes by, \
-                 as a multimeter set to AC has it."
+                "Root mean square with the mean taken off, as a multimeter set to AC has it."
             }
             Self::Freq => "Of the mean period.",
-            Self::Period => {
-                "The mean of the periods on the screen, from one rising pass of the middle \
-                 between the least and the most to the next."
-            }
-            Self::Duty => "How much of a period the signal is above that middle.",
-            Self::HighWidth => "How long the signal is above that middle in a period.",
-            Self::LowWidth => "How long the signal is below that middle in a period.",
+            Self::Period => "The mean of the periods on the screen.",
+            Self::Duty => "How much of a period the signal is above its middle.",
+            Self::HighWidth => "How long the signal is above its middle in a period.",
+            Self::LowWidth => "How long the signal is below its middle in a period.",
             Self::Rise => {
                 "How long a rising edge takes from 10 % to 90 % of the way from the base to \
-                 the top, the levels the signal is at most often: the mean of the edges on \
-                 the screen. An edge of less than two samples is told as less than them."
+                 the top."
             }
             Self::Fall => "The same of a falling edge, from 90 % to 10 %.",
         }

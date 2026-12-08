@@ -36,9 +36,8 @@ const WIDEST_EDGE: &str = "< 888.888 ns";
 const NO_VALUE: &str = "—";
 
 /// Told at the name of a row whose channel clips.
-const CLIPPED_HINT: &str = "The signal goes beyond what the device captures at this scale and \
-     position, and what is measured is of what is left of it: Vpp is that much at least, and \
-     the levels are not those of the signal. A larger scale shows all of it.";
+const CLIPPED_HINT: &str = "The signal goes beyond what the device captures at this scale and position: what is \
+     measured is cut off there. A larger scale takes more.";
 
 /// Room between the columns of the measurements.
 const READOUT_GAP: f32 = 12.0;
