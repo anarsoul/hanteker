@@ -388,4 +388,5 @@ entry of the program. To have that, and the program in the menu, with
     install -Dm644 hanteker_gui/assets/hanteker.desktop ~/.local/share/applications/hanteker.desktop
     install -Dm644 hanteker_gui/assets/icon.svg ~/.local/share/icons/hicolor/scalable/apps/hanteker.svg
 
-`assets/icon.svg` is the drawing; `icon.png` and `icon.ico` are made from it.
+`assets/icon.svg` is the drawing; `icon.png`, `icon.ico` and `icon.icns` are
+made from it.

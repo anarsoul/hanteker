@@ -90,6 +90,9 @@ jobs:
             target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v7
+        # The history and the tags, for git describe to give the version.
+        with:
+          fetch-depth: 0
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
@@ -97,18 +100,106 @@ jobs:
           key: ${{ matrix.target }}
       - name: Build
         run: cargo build --release --workspace --target ${{ matrix.target }}
-      # Artifacts do not keep the executable bit, a tarball does.
+      # Artifacts do not keep the executable bit, a tarball or a zip does.
+      # The files are named with the version and the system, as they are
+      # attached to a release: hanteker-0.5.0-linux-x86_64.tar.gz.
+      #
+      # On macOS the GUI is an application, Hanteker.app: a bare program,
+      # opened from Finder, is opened in Terminal, whose window comes up
+      # beside its own. The linker signs the program alone, ad hoc; the
+      # bundle is signed again as a whole, as one whose seal does not match
+      # what is in it is refused on Apple silicon. Info.plist wants three
+      # numbers for the version: that of Cargo.toml, not of the tag.
       - name: Package
         run: |
-          mkdir dist
-          cd target/${{ matrix.target }}/release
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp hanteker_gui.exe hanteker_cli.exe "$GITHUB_WORKSPACE/dist/"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="$GITHUB_REF_NAME"
           else
-            tar czf "$GITHUB_WORKSPACE/dist/hanteker-${{ matrix.name }}.tar.gz" hanteker_gui hanteker_cli
+            version="$(git describe --tags --always)"
+          fi
+          suffix="${version#v}-${{ matrix.name }}"
+          mkdir dist
+          release="target/${{ matrix.target }}/release"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$release/hanteker_gui.exe" "dist/hanteker_gui-$suffix.exe"
+            cp "$release/hanteker_cli.exe" "dist/hanteker_cli-$suffix.exe"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            assets=hanteker_gui/assets
+            folder="bundle/hanteker-$suffix"
+            app="$folder/Hanteker.app"
+            mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+            cp "$release/hanteker_gui" "$app/Contents/MacOS/"
+            cp "$assets/icon.icns" "$app/Contents/Resources/"
+            plist_version="$(sed -n 's/^version = "\(.*\)"/\1/p' hanteker_gui/Cargo.toml)"
+            sed "s/VERSION/$plist_version/" "$assets/Info.plist" > "$app/Contents/Info.plist"
+            plutil -lint "$app/Contents/Info.plist"
+            codesign --force --sign - "$app"
+            codesign --verify --strict --verbose=2 "$app"
+            cp "$release/hanteker_cli" "$folder/"
+            ditto -c -k --keepParent "$folder" "dist/hanteker-$suffix.zip"
+          else
+            tar czf "dist/hanteker-$suffix.tar.gz" -C "$release" hanteker_gui hanteker_cli
           fi
       - uses: actions/upload-artifact@v7
         with:
           name: hanteker-${{ matrix.name }}
           path: dist/*
           if-no-files-found: error
+
+  # A tag v* makes a release of what the build made of it, once the checks
+  # passed too.
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [format, check, msrv, firmware, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      # The notes are what CHANGELOG.md says of the version: a tag of a
+      # version it does not have a section for makes no release, nor one
+      # the crates do not have. A tag with a pre-release part, v0.6.0-rc1,
+      # is a try of the release of 0.6.0: a pre-release, of crates that
+      # are 0.6.0, with the notes of 0.6.0 or, before they are written,
+      # those of Unreleased.
+      - name: Notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base="${version%%-*}"
+          for crate in hanteker_lib hanteker_cli hanteker_gui; do
+            if ! grep -qx "version = \"$base\"" "$crate/Cargo.toml"; then
+              echo "::error file=$crate/Cargo.toml::not version $base"
+              exit 1
+            fi
+          done
+          section() {
+            awk -v head="## [$1]" '
+              index($0, head) == 1 { found = 1; next }
+              found && /^## \[/ { exit }
+              found && /^\[[^]]*\]: / { exit }
+              found { print }
+            ' CHANGELOG.md > notes.md
+            grep -q '[^[:space:]]' notes.md
+          }
+          if ! section "$base" && ! { [ "$version" != "$base" ] && section Unreleased; }; then
+            echo "::error file=CHANGELOG.md::no section for $base"
+            exit 1
+          fi
+          printf '\nAll changes: [CHANGELOG.md](%s/%s/blob/%s/CHANGELOG.md)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> notes.md
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: hanteker-*
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" artifacts/* "${prerelease[@]}" \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md
