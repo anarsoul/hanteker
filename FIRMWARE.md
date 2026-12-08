@@ -13,7 +13,7 @@ The microcontroller has 512 KB of flash at `0x08000000`:
 | --- | --- |
 | `0x08000000` to `0x08005000` | The bootloader. Never write here. |
 | `0x08005000` to about `0x08041800` | The application: what a `.dfu` file holds. |
-| `0x08041800` to `0x0804b000` | Blank, and nothing in the application uses it. |
+| `0x08041800` to `0x0804b000` | Blank, and nothing in the application uses it. The patch of `firmware/` is at its start, up to `0x08042000`. |
 | `0x0804b000` to `0x0805e000` | Where the application saves things: its settings at `0x08059000`, reference waveforms and the like. Blank where nothing was saved yet. In no `.dfu` file. |
 | `0x0806f000` | Data of the unit, different on every device: most likely calibration. In no `.dfu` file. |
 
@@ -72,7 +72,8 @@ The application alone is `0x08005000` onwards; the backup has it at offset
 It checks the CRC of the file and that the image is an application for
 `0x08005000` that ends before what the application saves, has dfu-util
 write it, reads it back to compare and leaves DFU mode. With `--backup` it reads all of
-the flash into a file first, twice, and writes nothing if the two differ. It
+the flash into a file first, twice, and writes nothing if the two differ, nor
+if the file is there already. With `--stay` it stays in DFU mode. It
 needs Python 3 and dfu-util. What it does, by hand:
 
 dfu-util does not take Hantek's `.dfu` files as they are: they name product
@@ -123,7 +124,9 @@ The application of a backup is written the same way:
 
 That is `0x08005000` to `0x08041800`, where the application of September
 2021 ends. For another one, `count` has to cover it and stop before
-`0x0804b000`: 280 at most. The saved settings and the data of the unit can
+`0x0804b000`: 280 at most. A backup taken of a device with the patch is
+such a one: 244, up to `0x08042000`, or the patch is left out and the
+application calls into nothing. The saved settings and the data of the unit can
 be put back from the backup with their own address in `-s`, should they ever
 be lost.
 
@@ -141,4 +144,5 @@ looks at it before it looks at the application.
   of this repository, which sends captures in one go, lets the restart after
   a capture be made shorter and makes the read of the whole sample memory
   work. It calls itself `2026120301`. Made by `firmware/patch.py`, see
-  [firmware/README.md](firmware/README.md). Runs on a 2C72.
+  [firmware/README.md](firmware/README.md). Runs on a 2C72, and on a 2D42 of
+  a user.

@@ -35,8 +35,8 @@ A cargo workspace of three crates, edition 2024, all of the same version.
   `set_remote_control`, `auto_set`.
 - `models/hantek2xx2_virtual.rs`: the device made in the program, of
   `Hantek2xx2::open_virtual`: it takes the commands as bytes and answers
-  as a 2D72 with the firmware patch does, with captures of signals made
-  there. What is built on the library is tried and tested with it.
+  as a 2D72 with the firmware patch does, less the read of the sample
+  memory and the banner of the patch, with captures of signals made there. What is built on the library is tried and tested with it.
 
 ### hanteker_gui
 

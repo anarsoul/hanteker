@@ -35,7 +35,8 @@ read the stock way does about as many as the first line.
   address again and 38 times the samples.
 
 Not tried: a memory of 6144 samples, a host that stops
-reading, other scales and time bases than 50 mV and 200 us, the D models.
+reading, other scales and time bases than 50 mV and 200 us. On a D model it
+runs, as said above: nothing was measured there.
 
 [FIRMWARE.md](../FIRMWARE.md) tells how to take the backup, how to write an
 application and how to go back: do the first before anything else.
@@ -51,7 +52,9 @@ application and how to go back: do the first before anything else.
 | `try.py` | Tries the patch on a device. |
 
 Hantek's firmware is not in the repository, and neither is anything made of
-it: `patch.py` wants the stock file and writes to `build/`.
+it: `patch.py` wants the stock file for that and writes to `build/`, or to
+where `-o` says. Without the file it only compiles the patch, which is what
+the CI does.
 
 ## What is in the device
 
@@ -135,8 +138,11 @@ are a CRC-32 of everything before them, not inverted at the end. The lengths
 in the file's prefix and in its target header go with the length of the
 image. `dfu.py` makes all three, and `dfu.py info` checks a file:
 
+    ./dfu.py info HantekHTX2021090901.dfu
     ./dfu.py unpack HantekHTX2021090901.dfu app.bin
     ./dfu.py pack --like HantekHTX2021090901.dfu app.bin new.dfu
+
+`pack --address` is for an image that goes elsewhere than that of `--like`.
 
 dfu-util takes the plain image and does not need the file.
 
@@ -323,7 +329,7 @@ at all for thousands of captures.
 
 ## What the patch does
 
-It changes 47 bytes of the stock code, in ten places, adds its own code
+It changes 48 bytes of the stock code, in ten places, adds its own code
 behind the application, and gives the firmware a version of its own.
 
 | Address | Stock | Now |
@@ -427,7 +433,10 @@ As FIRMWARE.md says for any application, with the device in DFU mode:
     ./flash.py --backup backup.bin build/hanteker.dfu
 
 which checks the file, takes the backup, writes, reads back what it wrote
-and starts the application. Or by hand, after the backup:
+and starts the application. It writes to no backup file that is there
+already: one backup is taken once. With `--stay` the device is left in DFU
+mode, and `--dfu-util` names the dfu-util to use. Or by hand, after the
+backup:
 
     dfu-util -d 0483:df11 -a 0 -s 0x08005000 -D build/hanteker.bin
 
@@ -447,14 +456,18 @@ With pyusb, and no other program on the device:
     ./try.py capture 1200
     ./try.py memory memory.bin
 
+    ./try.py restart
     ./try.py restart 5 5
     ./try.py rate
+    ./try.py drops
 
 `capture` reads one capture in one go and one the stock way and tells how
 long each took. `memory` writes what the memory read sent to a file: 3072 or
-6144 bytes for each channel that is on. `restart` sets the timing of the
-restart, `restart 0 0` the stock one again, and `rate` tells how many
-captures come in a second. `drops` tells how often the FPGA did not answer
+6144 bytes for each channel that is on. `restart` tells the timing of the
+restart that is in force, and with a pulse and a waiting, in ms, sets it:
+`restart 0 0` the stock one again. What it sets leaves out a channel that
+is off, unless `--all` is given. `rate` tells how many captures come in a
+second, of 1200 bytes or of as many as it is given. `drops` tells how often the FPGA did not answer
 since the device was turned on.
 
 ## What is not known
