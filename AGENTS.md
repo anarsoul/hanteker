@@ -36,9 +36,13 @@ A cargo workspace of three crates, edition 2024, all of the same version.
 
 ### hanteker_gui
 
-- `main.rs`: starts eframe with the remembered window size and the icon.
+- `main.rs`: starts eframe with the remembered window size and the icon,
+  takes `--connect`, `--run` and the other arguments, sets up the log, to
+  a file with `--log`, and with `--fallback-adapter`, or once wgpu failed
+  with the adapter it took, has wgpu take an adapter that is no GPU.
   `assets/`: the icon, as SVG and made from it as PNG and ICO, and the
-  desktop entry for Linux. `build.rs` puts the icon into the Windows binary.
+  desktop entry for Linux. `build.rs` puts the icon into the Windows binary
+  and makes `VERSION` of what `git describe` says.
 - `device.rs`: the worker thread. It alone owns the USB device; the UI sends
   it `Command`s and gets `Event`s over channels, and never blocks on USB.
   Locks the device while it captures, drops captures that are of other

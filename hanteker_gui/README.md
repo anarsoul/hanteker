@@ -5,6 +5,10 @@ Linux, Mac and Windows. Built with [egui](https://github.com/emilk/egui).
 
     cargo run --release -p hanteker_gui
 
+`--connect` connects to the device at the start, `--run` connects and
+captures. `--version` tells the version of the program, which is in the
+title of the window too.
+
 ![The scope: a PDM stream with the traces of past captures retained, measurements and cursors](screenshots/time.png)
 
 On connect the controls take over the settings of the device. What is
@@ -43,6 +47,16 @@ in the program itself, is written to `error.log`: in `~/.local/state/hanteker`
 on Linux, `~/Library/Logs/hanteker` on macOS and `%LOCALAPPDATA%\hanteker`
 on Windows, where it is shown in a message box too, there being no console
 to print it to. It is what to attach to a bug report.
+
+Warnings go to the standard error, and more with `RUST_LOG` set, as
+`RUST_LOG=debug`. `--log FILE` writes the log to a file instead, made anew
+at every start: for Windows, where the program has no console.
+The log tells the GPU adapter that draws the window: its name, backend,
+type and driver.
+
+`--fallback-adapter` draws without the GPU, with a software adapter:
+llvmpipe on Linux, WARP on Windows. The program takes one by itself where
+the GPU fails as the window is made.
 
 There are keys for what is used most, as long as nothing is being typed in:
 
@@ -196,6 +210,10 @@ the larger of the two scales, or at the product of the scales if it is one.
 seconds, then the volts of each channel, then the math trace if it is on.
 `PNG` saves a picture of the
 screen as it is when the button is pressed.
+
+`Device`, the last of the controls of the scope, tells the version of the
+program, the model that is connected and whether its firmware has the
+patch. `Copy info` copies that, with the system, for a bug report.
 
 The models without a generator, the 2C42 and 2C72, put a square out
 instead, 1 kHz when they are switched on. For them the controls of the scope

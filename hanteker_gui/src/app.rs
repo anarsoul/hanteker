@@ -55,12 +55,43 @@ const OVERDUE_SECS: f64 = 1.5;
 /// end with a signal.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The version of the program.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version of the program: see `build.rs`.
+pub const VERSION: &str = env!("VERSION");
 
-/// What the program is, a line for each part, for a log or a bug report.
+/// The program and the system, a line for each, for a log or a bug report.
 pub fn versions() -> String {
-    format!("Hanteker {VERSION}\n")
+    format!(
+        "Hanteker {VERSION}\n{} {}\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    )
+}
+
+/// What is told of the firmware of a device.
+fn firmware_told(patch: Option<FirmwarePatch>) -> String {
+    match patch {
+        Some(patch) => format!("firmware patch {}", patch.version),
+        None => "stock firmware".to_owned(),
+    }
+}
+
+/// What a bug report is to tell: the versions and the device, if one is
+/// connected.
+fn info(device: Option<(&str, Option<FirmwarePatch>)>) -> String {
+    let device = match device {
+        Some((name, patch)) => format!("{name}, {}", firmware_told(patch)),
+        None => "no device connected".to_owned(),
+    };
+    format!("{}{device}\n", versions())
+}
+
+/// What to do at the start without being asked.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Start {
+    Idle,
+    Connect,
+    /// Connect, and capture.
+    Run,
 }
 
 /// What the scope screen shows of a capture.
@@ -269,7 +300,20 @@ pub struct HantekerApp {
 }
 
 impl HantekerApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, state: State) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, state: State, start: Start) -> Self {
+        // For a fault of drawing: what draws, and with which driver.
+        if let Some(render) = &cc.wgpu_render_state {
+            let adapter = render.adapter.get_info();
+            log::info!(
+                "GPU adapter: {}, backend {:?}, device type {:?}, driver {:?}, {:?}",
+                adapter.name,
+                adapter.backend,
+                adapter.device_type,
+                adapter.driver,
+                adapter.driver_info
+            );
+        }
+
         let device = DeviceHandle::spawn(cc.egui_ctx.clone());
 
         // Asked to end from outside, with a signal or by a closing terminal:
@@ -291,7 +335,7 @@ impl HantekerApp {
             log::warn!("can not catch signals: {}", error);
         }
 
-        Self {
+        let mut app = Self {
             device,
             saved: state.clone(),
             save_at: None,
@@ -364,7 +408,15 @@ impl HantekerApp {
             rate_since: Instant::now(),
             rate_count: 0,
             rate: 0.0,
+        };
+        if start >= Start::Connect {
+            app.connect();
         }
+        // The worker starts once there is a device.
+        if start == Start::Run {
+            app.mode = AcquireMode::Run;
+        }
+        app
     }
 
     fn connected(&self) -> bool {
@@ -541,6 +593,9 @@ impl HantekerApp {
                 Event::Error(message) => {
                     if self.link == Link::Connecting {
                         self.link = Link::Disconnected;
+                        // Run asked for at the start, with no device to
+                        // run: it is not to go on once one is connected.
+                        self.mode = AcquireMode::Stop;
                     }
                     self.error = Some(message);
                 }
