@@ -80,6 +80,11 @@ the GPU adapter that draws the window: its name, backend, type and driver.
 llvmpipe on Linux, WARP on Windows. The program takes one by itself where
 the GPU fails as the window is made.
 
+On Windows the window is drawn with Direct3D 12 where the GPU has it, then
+with OpenGL, and with Vulkan last; a discrete GPU comes before an
+integrated one. The environment variable `WGPU_BACKEND`, as `dx12`, `gl` or
+`vulkan`, has it be that one.
+
 There are keys for what is used most, as long as nothing is being typed in;
 `Ctrl` is `Cmd` on a Mac:
 

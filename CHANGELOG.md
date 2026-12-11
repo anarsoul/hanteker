@@ -73,6 +73,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   they did.
 - GUI: what is told when a control is pointed at is a line or a few, of
   what it is and what to choose: the rest is in README.
+- GUI: on Windows the window is drawn with Direct3D 12 where the GPU has
+  it, then with OpenGL, and with Vulkan last, which came first before:
+  with the Vulkan driver of older Intel graphics, as the UHD 620, a
+  program that draws so started and showed no window. The environment
+  variable `WGPU_BACKEND` chooses one of them, as before.
 
 ### Fixed
 

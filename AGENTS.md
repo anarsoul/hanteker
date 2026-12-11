@@ -44,6 +44,8 @@ A cargo workspace of three crates, edition 2024, all of the same version.
   takes `--connect`, `--run`, `--virtual` and the other arguments, sets up the log, to
   a file with `--log`, and with `--fallback-adapter`, or once wgpu failed
   with the adapter it took, has wgpu take an adapter that is no GPU.
+  On Windows it chooses the adapter itself, Direct3D 12 before OpenGL
+  before Vulkan: the Vulkan driver of older Intel graphics hangs there.
   `assets/`: the icon, as SVG and made from it as PNG, ICO and ICNS, the
   desktop entry for Linux, and `Info.plist` of `Hanteker.app`, which the
   CI makes for macOS. `build.rs` puts the icon into the Windows binary
