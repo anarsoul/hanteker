@@ -2173,7 +2173,7 @@ impl HantekerApp {
                 }
                 return;
             }
-            ui.checkbox(&mut self.cursors_level_on, name("Voltage cursors"))
+            ui.checkbox(&mut self.cursors_level_on, name("Level cursors"))
                 .on_hover_text(
                     "Two horizontal cursors to drag on the screen, read in each channel's \
                      scale.",

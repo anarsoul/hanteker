@@ -397,7 +397,7 @@ impl HantekerApp {
 
     /// What there is to choose for the spectrum.
     pub(super) fn spectrum_choices(&mut self, ui: &mut egui::Ui) {
-        ui.label("Of");
+        ui.label("Source");
         ui.selectable_value(&mut self.spectrum_of, 1, "CH1");
         ui.selectable_value(&mut self.spectrum_of, 2, "CH2");
         if self.math != MathOp::Off {

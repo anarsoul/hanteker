@@ -169,7 +169,7 @@ impl HantekerApp {
                         frequency_control(ui, &mut signal.frequency_hz, max);
                         ui.end_row();
 
-                        ui.label("High").on_hover_text(hint);
+                        ui.label("Duty").on_hover_text(hint);
                         ui.add(egui::Slider::new(&mut signal.duty, 0..=100).suffix(" %"));
                         ui.end_row();
                     });
