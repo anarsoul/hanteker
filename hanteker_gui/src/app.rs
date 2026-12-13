@@ -36,6 +36,7 @@ mod dmm;
 mod presets;
 mod readout;
 mod remote;
+mod settings_window;
 mod spectrum;
 mod wheel;
 
@@ -291,6 +292,8 @@ pub struct HantekerApp {
     pointed: Vec<(Color32, String)>,
     /// The window that tells the keys and what the mouse does is shown.
     help: bool,
+    /// The window of the settings of the program and the device is shown.
+    settings_open: bool,
     wheel: Wheel,
     view: View,
     math: MathOp,
@@ -467,6 +470,7 @@ impl HantekerApp {
             histogram_log: state.histogram_log,
             turned: None,
             help: false,
+            settings_open: false,
             pointed: Vec::new(),
             presets: PresetsState::new(),
             wheel: Wheel::default(),
@@ -983,12 +987,24 @@ impl HantekerApp {
             // What keeps, away from what captures: from the right, so in
             // reverse.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // Both windows are in the middle: one of them at a time.
                 if ui
                     .add(egui::Button::new("?").selected(self.help))
                     .on_hover_text("Keyboard and mouse shortcuts. Key: ? or F1")
                     .clicked()
                 {
                     self.help = !self.help;
+                    self.settings_open &= !self.help;
+                }
+                if ui
+                    .add(egui::Button::new("⚙").selected(self.settings_open))
+                    .on_hover_text(
+                        "Device and program settings: test signal, MCP server, version info.",
+                    )
+                    .clicked()
+                {
+                    self.settings_open = !self.settings_open;
+                    self.help = false;
                 }
                 if scope {
                     ui.add_enabled_ui(self.can_export(), |ui| {
@@ -1202,9 +1218,11 @@ impl HantekerApp {
 
         if pressed(plain, egui::Key::Questionmark) || pressed(plain, egui::Key::F1) {
             self.help = !self.help;
+            self.settings_open &= !self.help;
         }
-        if self.help && pressed(plain, egui::Key::Escape) {
+        if (self.help || self.settings_open) && pressed(plain, egui::Key::Escape) {
             self.help = false;
+            self.settings_open = false;
         }
 
         if pressed(command, egui::Key::S) && self.can_export() {
@@ -2279,6 +2297,7 @@ impl eframe::App for HantekerApp {
         self.shortcuts(ui.ctx());
         self.remember(ui.ctx());
         self.help_window(ui.ctx());
+        self.settings_window(ui.ctx());
         self.preset_window(ui.ctx());
 
         egui::Panel::top("toolbar").show(ui, |ui| {
