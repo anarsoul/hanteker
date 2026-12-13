@@ -70,28 +70,34 @@ pub enum Hantek2xx2Error {
         failed_action: &'static str,
     },
 
-    #[error("channel offset out of range: it has to be on the screen of the device")]
+    #[error(
+        "channel offset out of range: the channel's zero must be on screen at its current V/div and probe setting"
+    )]
     ChannelAdjustmentError,
 
-    #[error("time offset out of range: it has to be on the screen of the device")]
+    #[error(
+        "time offset out of range: the trigger point must be on screen at the current time base"
+    )]
     TimeOffsetAdjustmentError,
 
-    #[error("trigger level out of range: it has to be on the screen of the device")]
+    #[error(
+        "trigger level out of range: it must be on screen at the source channel's current V/div, probe setting and offset"
+    )]
     TriggerLevelAdjustmentError,
 
-    #[error("device has no captured data to send yet")]
+    #[error("the device has no capture ready yet; it may be waiting for a trigger")]
     CaptureNotReady,
 
-    #[error("the device does not have this function: {function}")]
+    #[error("this device has no {function} function")]
     FunctionNotAvailable { function: DeviceFunction },
 
-    #[error("unexpected reply from device while {failed_action}")]
+    #[error("unexpected reply from the device while {failed_action}")]
     UnexpectedReply { failed_action: &'static str },
 
     #[error("invalid argument: {0}")]
     InvalidArgument(String),
 
-    #[error("the firmware of the device can not do this without the patch: {failed_action}")]
+    #[error("{failed_action} requires the patched firmware")]
     NeedsFirmwarePatch { failed_action: &'static str },
 }
 
@@ -418,7 +424,7 @@ fn check_level(what: &str, volts: f32) -> Result<(), Hantek2xx2Error> {
         Ok(())
     } else {
         Err(Hantek2xx2Error::InvalidArgument(format!(
-            "an {what} of {volts} V, the generator has {AWG_MAX_LEVEL} V to either side"
+            "{what} of {volts} V is out of range; the AWG output is limited to -{AWG_MAX_LEVEL} V to {AWG_MAX_LEVEL} V"
         )))
     }
 }
@@ -429,7 +435,7 @@ fn check_duty(what: &str, duty: f32) -> Result<(), Hantek2xx2Error> {
         Ok(())
     } else {
         Err(Hantek2xx2Error::InvalidArgument(format!(
-            "a {what} of {duty}, it is 0 to 1"
+            "{what} of {duty} is out of range; it must be 0 to 1"
         )))
     }
 }
@@ -691,7 +697,7 @@ impl Hantek2xx2 {
         )
         .map_err(|error| Hantek2xx2Error::Usb {
             error,
-            failed_action: "device open",
+            failed_action: "opening the device",
         })?;
         Ok(Self {
             usb: Link::Usb(Box::new(usb)),
@@ -743,7 +749,7 @@ impl Hantek2xx2 {
                 Ok(())
             }
             Link::Usb(_) => Err(Hantek2xx2Error::InvalidArgument(
-                "a signal for a device that is not the virtual one".to_string(),
+                "a test signal can only be set on the virtual device".to_string(),
             )),
         }
     }
@@ -752,7 +758,7 @@ impl Hantek2xx2 {
     pub fn close(mut self) -> Result<(), Hantek2xx2Error> {
         self.usb.release().map_err(|error| Hantek2xx2Error::Usb {
             error,
-            failed_action: "device release",
+            failed_action: "releasing the device",
         })
     }
 
@@ -773,7 +779,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "sending Start command to device",
+                failed_action: "starting the scope",
             })
             .map(|_| ())
     }
@@ -788,7 +794,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "sending Stop command to device",
+                failed_action: "stopping the scope",
             })
             .map(|_| ())
     }
@@ -810,7 +816,7 @@ impl Hantek2xx2 {
 
         self.usb.write(&cmd).map_err(|error| Hantek2xx2Error::Usb {
             error,
-            failed_action: "setting device function",
+            failed_action: "setting the device function",
         })?;
 
         let deadline = Instant::now() + FUNCTION_SWITCH_TIMEOUT;
@@ -847,7 +853,7 @@ impl Hantek2xx2 {
     /// when it does again; read the settings back then to learn what it
     /// chose.
     pub fn auto_set(&mut self) -> Result<(), Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "auto setting";
+        const FAILED_ACTION: &str = "running auto set";
 
         let cmd: RawCommand = Self::cmd(FUNC_SCOPE_SETTING)
             .set_cmd(SCOPE_AUTO_SETTING)
@@ -903,7 +909,7 @@ impl Hantek2xx2 {
     /// The codes of the keys pressed on the device since the last call. Keys
     /// are only queued in remote control, see [`Self::set_remote_control`].
     pub fn read_keys(&mut self) -> Result<Vec<u8>, Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "reading keys";
+        const FAILED_ACTION: &str = "reading the keys";
 
         let cmd: RawCommand = Self::cmd(FUNC_SCREEN_READ)
             .set_cmd(SCREEN_READ_KEYS)
@@ -939,7 +945,7 @@ impl Hantek2xx2 {
 
     /// Asks the device which of its functions it is in.
     pub fn read_device_function(&mut self) -> Result<DeviceFunction, Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "reading device function";
+        const FAILED_ACTION: &str = "reading the device function";
 
         let cmd: RawCommand = Self::cmd(FUNC_SCREEN_READ).set_cmd(0).set_val0(0).into();
         self.usb.write(&cmd).map_err(|error| Hantek2xx2Error::Usb {
@@ -980,7 +986,7 @@ impl Hantek2xx2 {
     /// would be, 1 kHz when switched on, and take
     /// [`Self::set_awg_frequency`] and [`Self::set_awg_duty_square`] for it.
     pub fn read_has_generator(&mut self) -> Result<bool, Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "reading whether there is a generator";
+        const FAILED_ACTION: &str = "checking for a generator";
 
         let cmd: RawCommand = Self::cmd(FUNC_SCREEN_READ)
             .set_cmd(SCREEN_READ_HAS_AWG)
@@ -1028,7 +1034,7 @@ impl Hantek2xx2 {
     }
 
     fn ask_firmware_patch(&mut self) -> Result<Option<FirmwarePatch>, Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "asking for the firmware patch";
+        const FAILED_ACTION: &str = "checking for the firmware patch";
 
         let cmd: RawCommand = Self::cmd(FUNC_SCREEN_READ)
             .set_cmd(SCREEN_READ_PATCH)
@@ -1061,7 +1067,7 @@ impl Hantek2xx2 {
     /// [`FirmwarePatch::restart_timing`]: with another firmware this fails
     /// with [`Hantek2xx2Error::NeedsFirmwarePatch`] and sends nothing of it.
     pub fn read_restart_timing(&mut self) -> Result<RestartTiming, Hantek2xx2Error> {
-        self.restart_timing(None, "reading the timing of the restart")
+        self.restart_timing(None, "reading the restart timing")
     }
 
     /// Sets how the device pulses its relays when it starts the scope again,
@@ -1076,7 +1082,7 @@ impl Hantek2xx2 {
         &mut self,
         timing: RestartTiming,
     ) -> Result<RestartTiming, Hantek2xx2Error> {
-        self.restart_timing(Some(timing), "setting the timing of the restart")
+        self.restart_timing(Some(timing), "setting the restart timing")
     }
 
     fn restart_timing(
@@ -1177,7 +1183,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "enabling channel",
+                failed_action: "enabling the channel",
             })
             .map(|_| ())
     }
@@ -1198,7 +1204,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "disabling channel",
+                failed_action: "disabling the channel",
             })
             .map(|_| ())
     }
@@ -1223,7 +1229,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting channel coupling",
+                failed_action: "setting the channel coupling",
             })
             .map(|_| ())
     }
@@ -1248,7 +1254,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting chanel probe",
+                failed_action: "setting the channel probe",
             })
             .map(|_| ())
     }
@@ -1273,7 +1279,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting channel scale",
+                failed_action: "setting the channel V/div",
             })
             .map(|_| ())
     }
@@ -1318,7 +1324,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting channel offset",
+                failed_action: "setting the channel offset",
             })
             .map(|_| ())
     }
@@ -1342,7 +1348,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "enabling channel bandwidth limit",
+                failed_action: "enabling the channel bandwidth limit",
             })
             .map(|_| ())
     }
@@ -1366,7 +1372,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "disabling channel bandwidth limit",
+                failed_action: "disabling the channel bandwidth limit",
             })
             .map(|_| ())
     }
@@ -1388,7 +1394,7 @@ impl Hantek2xx2 {
     ) -> Result<Vec<u8>, Hantek2xx2Error> {
         if num_samples < 64 {
             return Err(Hantek2xx2Error::InvalidArgument(format!(
-                "{num_samples} samples, at least 64 are captured"
+                "{num_samples} samples requested; the minimum is 64"
             )));
         }
 
@@ -1404,7 +1410,7 @@ impl Hantek2xx2 {
 
         if num_channels == 0 {
             return Err(Hantek2xx2Error::InvalidArgument(
-                "no channel to capture".to_string(),
+                "no channel selected for capture".to_string(),
             ));
         }
 
@@ -1429,7 +1435,7 @@ impl Hantek2xx2 {
     pub fn try_capture(&mut self, total: usize) -> Result<Option<Vec<u8>>, Hantek2xx2Error> {
         if !(1..=CAPTURE_MAX).contains(&total) {
             return Err(Hantek2xx2Error::InvalidArgument(format!(
-                "a capture of {total} bytes, the device has 1 to {CAPTURE_MAX}"
+                "capture length of {total} bytes is out of range; it must be 1 to {CAPTURE_MAX}"
             )));
         }
 
@@ -1455,7 +1461,7 @@ impl Hantek2xx2 {
         if self.capture_in_one() {
             self.usb.write(&cmd).map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "capture write command",
+                failed_action: "requesting a capture",
             })?;
             // The packets come one after the other and the last one, full
             // or not, ends the read. Room for whole packets: the answer
@@ -1467,7 +1473,7 @@ impl Hantek2xx2 {
                 .read(&mut buffer)
                 .map_err(|error| Hantek2xx2Error::Usb {
                     error,
-                    failed_action: "capture read",
+                    failed_action: "reading the capture",
                 })?;
             if buffer[..len] == CAPTURE_NOT_READY {
                 self.capture_synced = true;
@@ -1477,7 +1483,7 @@ impl Hantek2xx2 {
             // did not read, or it is not the firmware it was taken for.
             if len != total {
                 return Err(Hantek2xx2Error::UnexpectedReply {
-                    failed_action: "capture read",
+                    failed_action: "reading the capture",
                 });
             }
             buffer.truncate(total);
@@ -1490,14 +1496,14 @@ impl Hantek2xx2 {
         while buffer.len() < total {
             self.usb.write(&cmd).map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "capture write command",
+                failed_action: "requesting a capture",
             })?;
             let len = self
                 .usb
                 .read(&mut packet)
                 .map_err(|error| Hantek2xx2Error::Usb {
                     error,
-                    failed_action: "capture read",
+                    failed_action: "reading the capture",
                 })?;
 
             if buffer.is_empty() && packet[..len] == CAPTURE_NOT_READY {
@@ -1507,7 +1513,7 @@ impl Hantek2xx2 {
             }
             if len == 0 || len > total - buffer.len() {
                 return Err(Hantek2xx2Error::UnexpectedReply {
-                    failed_action: "capture read",
+                    failed_action: "reading the capture",
                 });
             }
             buffer.extend_from_slice(&packet[..len]);
@@ -1552,14 +1558,14 @@ impl Hantek2xx2 {
             debug!("resetting usb device after: {}", error);
             self.usb.reset().map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "usb reset",
+                failed_action: "resetting the USB device",
             })?;
             std::thread::sleep(USB_RESET_DELAY);
         }
     }
 
     fn try_reset_capture_state(&mut self) -> Result<(), Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "capture reset";
+        const FAILED_ACTION: &str = "resetting the capture state";
         let usb_error = |error| Hantek2xx2Error::Usb {
             error,
             failed_action: FAILED_ACTION,
@@ -1630,7 +1636,7 @@ impl Hantek2xx2 {
 
     /// Reads the scope settings back from the device.
     pub fn read_scope_settings(&mut self) -> Result<RawScopeSettings, Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "reading scope settings";
+        const FAILED_ACTION: &str = "reading the scope settings";
 
         let cmd: RawCommand = Self::cmd(FUNC_SCOPE_READ)
             .set_cmd(SCOPE_READ_SETTINGS)
@@ -1676,7 +1682,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting time scale",
+                failed_action: "setting the time base",
             })
             .map(|_| ())
     }
@@ -1709,7 +1715,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting time offset",
+                failed_action: "setting the time offset",
             })
             .map(|_| ())
     }
@@ -1729,7 +1735,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting trigger source",
+                failed_action: "setting the trigger source",
             })
             .map(|_| ())
     }
@@ -1747,7 +1753,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting trigger slope",
+                failed_action: "setting the trigger slope",
             })
             .map(|_| ())
     }
@@ -1762,7 +1768,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting trigger mode",
+                failed_action: "setting the trigger mode",
             })
             .map(|_| ())
     }
@@ -1810,7 +1816,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting trigger level",
+                failed_action: "setting the trigger level",
             })
             .map(|_| ())
     }
@@ -1831,13 +1837,13 @@ impl Hantek2xx2 {
             .map(|_| ())
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting multimeter mode",
+                failed_action: "setting the multimeter mode",
             })
     }
 
     /// Reads what the multimeter shows.
     pub fn read_dmm(&mut self) -> Result<DmmReading, Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "reading multimeter";
+        const FAILED_ACTION: &str = "reading the multimeter";
 
         let cmd: RawCommand = Self::cmd(FUNC_DMM_READ).set_cmd(0).set_val0(0).into();
         self.usb.write(&cmd).map_err(|error| Hantek2xx2Error::Usb {
@@ -1878,7 +1884,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting awg mode",
+                failed_action: "setting the AWG waveform",
             })
             .map(|_| ())
     }
@@ -1889,7 +1895,7 @@ impl Hantek2xx2 {
     pub fn set_awg_frequency(&mut self, frequency_hz: u32) -> Result<(), Hantek2xx2Error> {
         if frequency_hz == 0 {
             return Err(Hantek2xx2Error::InvalidArgument(
-                "a frequency of 0 Hz".to_string(),
+                "frequency must be at least 1 Hz".to_string(),
             ));
         }
         let cmd: RawCommand = Self::cmd(FUNC_AWG_SETTING)
@@ -1901,7 +1907,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting awg frequency",
+                failed_action: "setting the AWG frequency",
             })
             .map(|_| ())
     }
@@ -1914,7 +1920,7 @@ impl Hantek2xx2 {
         // below zero.
         if amplitude < 0.0 {
             return Err(Hantek2xx2Error::InvalidArgument(format!(
-                "an amplitude of {amplitude} V, it is the peak and not below zero"
+                "amplitude of {amplitude} V is negative; it is the peak value and must be 0 or greater"
             )));
         }
         let (raw, sign) = awg_level_value(amplitude);
@@ -1927,7 +1933,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting awg amplitude",
+                failed_action: "setting the AWG amplitude",
             })
             .map(|_| ())
     }
@@ -1944,7 +1950,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting awg offset",
+                failed_action: "setting the AWG offset",
             })
             .map(|_| ())
     }
@@ -1953,7 +1959,7 @@ impl Hantek2xx2 {
     /// [`Self::set_awg_frequency`], the device takes it in any of its
     /// functions, the models without a generator too.
     pub fn set_awg_duty_square(&mut self, duty: f32) -> Result<(), Hantek2xx2Error> {
-        check_duty("square duty", duty)?;
+        check_duty("square duty cycle", duty)?;
         let raw = (duty * 100.0).round() as u16;
         let cmd: RawCommand = Self::cmd(FUNC_AWG_SETTING)
             .set_cmd(AWG_SQUARE_DUTY)
@@ -1964,13 +1970,13 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting awg square duty",
+                failed_action: "setting the AWG square duty cycle",
             })
             .map(|_| ())
     }
 
     pub fn set_awg_duty_ramp(&mut self, duty: f32) -> Result<(), Hantek2xx2Error> {
-        check_duty("ramp duty", duty)?;
+        check_duty("ramp duty cycle", duty)?;
         let raw = (duty * 100.0).round() as u16;
 
         let cmd: RawCommand = Self::cmd(FUNC_AWG_SETTING)
@@ -1982,7 +1988,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting awg ramp duty",
+                failed_action: "setting the AWG ramp duty cycle",
             })
             .map(|_| ())
     }
@@ -1998,13 +2004,13 @@ impl Hantek2xx2 {
         low: f32,
         rise: f32,
     ) -> Result<(), Hantek2xx2Error> {
-        check_duty("trapezoid high", high)?;
-        check_duty("trapezoid fall", low)?;
-        check_duty("trapezoid rise", rise)?;
+        check_duty("trapezoid high part", high)?;
+        check_duty("trapezoid fall part", low)?;
+        check_duty("trapezoid rise part", rise)?;
         // A little room for the sum of three values that are each rounded.
         if high + low + rise > 1.0 + 1e-6 {
             return Err(Hantek2xx2Error::InvalidArgument(format!(
-                "trapezoid parts of {} together, at most 1",
+                "the trapezoid rise, high and fall parts add up to {}; the sum must not exceed 1",
                 high + low + rise
             )));
         }
@@ -2021,7 +2027,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "setting awg trapezoid duty",
+                failed_action: "setting the AWG trapezoid parts",
             })
             .map(|_| ())
     }
@@ -2036,7 +2042,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "awg start",
+                failed_action: "starting the AWG",
             })
             .map(|_| ())
     }
@@ -2051,7 +2057,7 @@ impl Hantek2xx2 {
             .write(&cmd)
             .map_err(|error| Hantek2xx2Error::Usb {
                 error,
-                failed_action: "awg stop",
+                failed_action: "stopping the AWG",
             })
             .map(|_| ())
     }
@@ -2059,7 +2065,7 @@ impl Hantek2xx2 {
     /// Asks the device for one of the generator settings: the bytes of its
     /// value.
     fn read_awg(&mut self, setting: u8) -> Result<[u8; 4], Hantek2xx2Error> {
-        const FAILED_ACTION: &str = "reading generator settings";
+        const FAILED_ACTION: &str = "reading the AWG settings";
 
         let cmd: RawCommand = Self::cmd(FUNC_AWG_READ).set_cmd(setting).set_val0(0).into();
         self.usb.write(&cmd).map_err(|error| Hantek2xx2Error::Usb {
@@ -2105,7 +2111,7 @@ impl Hantek2xx2 {
         let awg_type = AwgType::my_iter()
             .find(|awg_type| awg_type_code(awg_type) == code)
             .ok_or(Hantek2xx2Error::UnexpectedReply {
-                failed_action: "reading generator settings",
+                failed_action: "reading the AWG settings",
             })?;
         let frequency = u32::from_le_bytes(self.read_awg(AWG_FREQ)?);
         let amplitude = awg_level_volts(self.read_awg(AWG_AMPLITUDE)?);
@@ -2142,7 +2148,7 @@ impl Hantek2xx2 {
         match channel_no {
             1 | 2 => Ok(()),
             _ => Err(Hantek2xx2Error::InvalidArgument(format!(
-                "channel {channel_no}, there are channels 1 and 2"
+                "channel {channel_no} does not exist; use 1 or 2"
             ))),
         }
     }
@@ -2197,7 +2203,7 @@ mod tests {
     fn usb_errors() {
         let usb = |error| Hantek2xx2Error::Usb {
             error,
-            failed_action: "capture read",
+            failed_action: "reading the capture",
         };
         assert!(usb(UsbError::Timeout).is_timeout());
         assert!(!usb(UsbError::Timeout).is_device_gone());
@@ -2207,7 +2213,7 @@ mod tests {
         assert!(!Hantek2xx2Error::CaptureNotReady.is_timeout());
         assert_eq!(
             usb(UsbError::Timeout).to_string(),
-            "capture read: timed out"
+            "reading the capture: USB transfer timed out"
         );
     }
 
