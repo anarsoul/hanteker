@@ -113,7 +113,7 @@ impl HantekerApp {
                     }
                     match awg.waveform {
                         AwgType::Square => {
-                            ui.label("High");
+                            ui.label("Duty");
                             ui.add(part(&mut awg.duty_square, 100));
                             ui.end_row();
                         }

@@ -315,7 +315,7 @@ pub struct ScreenInfo<'a> {
     pub time_div: f32,
     /// Time cursors, in divisions from the centre, if shown.
     pub cursors_time: Option<[f32; 2]>,
-    /// Voltage cursors, in divisions from the centre, if shown.
+    /// Level cursors, in divisions from the centre, if shown.
     pub cursors_level: Option<[f32; 2]>,
     /// Draw the curve through the samples where a trace has one, not
     /// straight lines from sample to sample.

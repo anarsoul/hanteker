@@ -91,6 +91,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   error messages, the READMEs and `FIRMWARE.md`. Error messages say what
   went wrong and, where it helps, what to do next.
 - CLI: every command, option and value has help text.
+- GUI: renamed controls. The square-wave duty cycle of the generator and
+  the test signal is `Duty` (was `High`), the spectrum's trace selector is
+  `Source` (was `Of`), and the horizontal cursors are `Level cursors` in
+  the time view as in the spectrum (were `Voltage cursors`).
 
 ### Fixed
 

@@ -339,8 +339,9 @@ trace, which is computed from both channels.
 
 ## Cursors
 
-`Time cursors` and `Voltage cursors` each add two draggable cursors. Times
-are relative to the trigger point; voltages are in each channel's scale.
+`Time cursors` and `Level cursors` each add two draggable cursors: vertical
+and horizontal. Times are relative to the trigger point; levels are in
+volts, in each channel's scale.
 
 ## Views
 
@@ -354,7 +355,7 @@ capture:
 ## Spectrum
 
 The spectrum shows the levels of the frequencies in a capture of the trace
-chosen with `Of`, up to the Nyquist frequency (half the sample rate), in
+chosen with `Source`, up to the Nyquist frequency (half the sample rate), in
 dBV (dB relative to 1 V RMS; plain dB for the math product). It is
 computed from all 1200 samples of the capture. The highest peak is marked
 and shown in the corner of the graph, updated three times a second as an
@@ -388,15 +389,15 @@ and double-click it to return to `Auto`.
 
 ### Markers and level cursors
 
-In the spectrum view, the cursor rows become `Markers` and `Level
-cursors`. The two markers sit on the highest peak and on twice its
-frequency, where its second harmonic is, and follow them while `To peak`
+In the spectrum view, `Time cursors` becomes `Markers`, and `Level
+cursors` read in dBV. The two markers sit on the highest peak and on twice
+its frequency, where its second harmonic is, and follow them while `To peak`
 is pressed. Releasing `To peak` leaves the markers where they are;
 dragging a marker also releases it, and pressing `To peak` again moves
 them back. Each marker reads the frequency and level of the highest point
 within a few pixels, so it snaps to a nearby peak. The row also shows the
-difference between the markers in Hz and dB. The level cursors read in dB
-as well. All of these update three times a second, like the peak.
+difference between the markers in Hz and dB, and the level cursors row
+the difference between them in dB. All of these update three times a second, like the peak.
 
 ![The spectrum of the PDM stream at 2 µs per division, Average at 16 captures, its peak marked and told](screenshots/spectrum.png)
 
@@ -423,7 +424,7 @@ version, the connected model and whether its firmware has the patch.
 
 The models without a generator, the 2C42 and 2C72, output a square wave
 instead, 1 kHz at power-on. For them, `Device` has a `Test signal` with
-its frequency and `High`, the duty cycle, and the `Generator` tab is
+its frequency and `Duty`, and the `Generator` tab is
 disabled.
 
 ## Generator
@@ -454,7 +455,7 @@ name and restores them. A preset contains the scope settings, which are
 the device's, and the display options: the view, the math trace, `Smooth`,
 the cursors, `Retain`, the measurements, the histogram, and the spectrum's
 `Window`, `Scale`, `Top`, markers and level cursors. It does not include
-the trace chosen with `Of` or `Average`. `Save as…` asks for a name and
+the trace chosen with `Source` or `Average`. `Save as…` asks for a name and
 replaces an existing preset of that name. `Delete` removes a preset, also
 without a device.
 
