@@ -31,15 +31,15 @@ use crate::state;
 
 /// What a client is told of the server when it connects.
 const INSTRUCTIONS: &str = "Controls Hanteker, an oscilloscope program for the Hantek 2xx2 \
-     handheld oscilloscopes (2C42, 2C72, 2D42, 2D72): two channels, 8 bits, 1200 samples a \
-     screen, up to 250 MSa/s. What a tool does is seen in the window as if the user had \
-     done it. In order: `connect` (with `virtual` for a device made in the program, when \
-     there is no hardware), `set` the channels, the time base and the trigger, or `acquire` \
-     with mode `auto` to have the device find them, then `acquire` with mode `single`, or \
-     `run` and `wait_for_capture`, and `get_measurements`, `get_samples`, `get_spectrum` or \
-     `screenshot`. `get_state` tells all the settings and how capturing goes. A capture \
-     takes the device a quarter of a second and 3072 sample periods: half a minute at 1 s \
-     per division.";
+     handheld oscilloscopes (2C42, 2C72, 2D42, 2D72): two channels, 8 bits, 1200 samples per \
+     screen, up to 250 MSa/s. Everything a tool does is shown in the window as if the user \
+     had done it. Typical order: `connect` (with `virtual` for a simulated device when there \
+     is no hardware); `set` the channels, time base and trigger, or call `acquire` with mode \
+     `auto` to let the device choose them; then `acquire` with mode `single`, or with mode \
+     `run` followed by `wait_for_capture`; then `get_measurements`, `get_samples`, \
+     `get_spectrum` or `screenshot`. `get_state` returns all settings and the acquisition \
+     status. Each capture takes the device a quarter of a second plus 3072 sample periods: \
+     about half a minute at 1 s/div.";
 
 /// How long a tool waits for what it asked for, in seconds, unless told
 /// with `timeout_s`, and the most it can be told: less than the server
@@ -171,7 +171,7 @@ impl HantekerApp {
                     self.remote.retry = None;
                 }
                 Err(error) => {
-                    let error = format!("Port {port}: {error}");
+                    let error = format!("Cannot listen on port {port}: {error}");
                     // Once, not with each try.
                     if self.remote.error.as_ref() != Some(&error) {
                         log::warn!("MCP server: {error}");
@@ -233,7 +233,9 @@ impl HantekerApp {
                     None => false,
                 };
                 if self.link != Link::Disconnected {
-                    return Err("There is a device already: `disconnect` first.".to_owned());
+                    return Err(
+                        "A device is already connected. Call `disconnect` first.".to_owned()
+                    );
                 }
                 self.connect(virtual_device);
                 Ok(Reply::When(Wait::Linked))
@@ -252,7 +254,7 @@ impl HantekerApp {
                 let name = || {
                     map.get("name")
                         .and_then(Value::as_str)
-                        .ok_or("`name`, the name of the preset, is needed.".to_owned())
+                        .ok_or("name is required: the name of the preset.".to_owned())
                 };
                 match map.get("action").and_then(Value::as_str) {
                     Some("list") => {}
@@ -264,9 +266,7 @@ impl HantekerApp {
                     Some("save") => self.save_preset(name()?)?,
                     Some("delete") => self.delete_preset(name()?)?,
                     _ => {
-                        return Err(
-                            "`action` is one of `list`, `load`, `save`, `delete`.".to_owned()
-                        );
+                        return Err("action must be one of: list, load, save, delete.".to_owned());
                     }
                 }
                 Ok(Reply::Now(text(&json!({"presets": self.preset_names()}))))
@@ -275,7 +275,7 @@ impl HantekerApp {
                 object(arguments, "wait_for_capture", &["timeout_s"])?;
                 self.scope_connected()?;
                 if self.mode == AcquireMode::Stop {
-                    return Err("Nothing is being captured: `acquire` first.".to_owned());
+                    return Err("Capturing is stopped. Call `acquire` first.".to_owned());
                 }
                 let after = self.captures.max(self.remote.stale_until);
                 Ok(self.wait(Wait::Capture(after)))
@@ -283,7 +283,7 @@ impl HantekerApp {
             "get_measurements" => self.remote_measurements().map(Reply::Now),
             "get_samples" => self.remote_samples(arguments).map(Reply::Now),
             "get_spectrum" => self.remote_spectrum(arguments).map(Reply::Now),
-            other => Err(format!("no tool `{other}`")),
+            other => Err(format!("Unknown tool `{other}`.")),
         }
     }
 
@@ -298,10 +298,12 @@ impl HantekerApp {
     /// Whether there is a device, and it is the scope.
     fn scope_connected(&self) -> Result<(), String> {
         if !self.connected() {
-            return Err("No device is connected: `connect` first.".to_owned());
+            return Err("No device is connected. Call `connect` first.".to_owned());
         }
         if self.settings.function != DeviceFunction::Scope {
-            return Err("The device is not the scope now: `set` the function `scope`.".to_owned());
+            return Err(
+                "The device is not in scope mode. Call `set` with function `scope`.".to_owned(),
+            );
         }
         Ok(())
     }
@@ -311,24 +313,25 @@ impl HantekerApp {
         let mode = map
             .get("mode")
             .and_then(Value::as_str)
-            .ok_or("mode: one of run, stop, single, auto")?;
+            .ok_or("mode must be one of: run, stop, single, auto.")?;
         if mode == "stop" {
             self.mode = AcquireMode::Stop;
             self.sync();
             return Ok(Reply::Now(text(&self.state_json())));
         }
         if !self.connected() {
-            return Err("No device is connected: `connect` first.".to_owned());
+            return Err("No device is connected. Call `connect` first.".to_owned());
         }
         if self.auto_setting {
-            return Err("The device is finding its settings: wait for it.".to_owned());
+            return Err("Auto is running on the device. Wait for it to finish.".to_owned());
         }
         match mode {
             "run" => {
                 if !self.can_acquire() {
                     return Err(
-                        "Nothing to capture: no channel is enabled, or the device is the \
-                         generator."
+                        "Cannot capture: no channel is enabled, or the device is in \
+                         generator mode. Enable a channel with `set`, or set the function \
+                         `scope` or `multimeter`."
                             .to_owned(),
                     );
                 }
@@ -339,7 +342,7 @@ impl HantekerApp {
             "single" => {
                 self.scope_connected()?;
                 if !self.can_single() {
-                    return Err("No channel is enabled.".to_owned());
+                    return Err("No channel is enabled. Enable one with `set`.".to_owned());
                 }
                 self.single();
                 self.sync();
@@ -349,8 +352,8 @@ impl HantekerApp {
                 self.scope_connected()?;
                 if !self.can_auto() {
                     return Err(
-                        "Not while capturing, and not with no channel enabled: `acquire` \
-                         with mode `stop` first."
+                        "Auto needs capturing stopped and at least one channel enabled. \
+                         Call `acquire` with mode `stop` first."
                             .to_owned(),
                     );
                 }
@@ -358,7 +361,7 @@ impl HantekerApp {
                 Ok(self.wait(Wait::Auto))
             }
             other => Err(format!(
-                "mode: `{other}` is none of run, stop, single, auto"
+                "mode: `{other}` is not valid. Use one of: run, stop, single, auto."
             )),
         }
     }
@@ -379,10 +382,10 @@ impl HantekerApp {
             ],
         )?;
         if !self.connected() {
-            return Err("The settings are those of the device: `connect` first.".to_owned());
+            return Err("Settings are read from the device. Call `connect` first.".to_owned());
         }
         if self.auto_setting {
-            return Err("The device is finding its settings: wait for it.".to_owned());
+            return Err("Auto is running on the device. Wait for it to finish.".to_owned());
         }
         let function = match map.get("function") {
             Some(value) => Some(choice(value, "function", &FUNCTIONS)?),
@@ -400,29 +403,34 @@ impl HantekerApp {
             let scope = function.as_ref().unwrap_or(&self.settings.function).clone();
             if scope != DeviceFunction::Scope {
                 return Err(
-                    "The settings are of the scope: `set` the function `scope` with them."
+                    "settings are scope settings. The function must be `scope`, or be set \
+                     to `scope` in the same call."
                         .to_owned(),
                 );
             }
             let known = self.settings_json();
-            let settings = settings
-                .as_object()
-                .ok_or("settings: an object of names and values, as `get_state` tells them")?;
+            let settings = settings.as_object().ok_or(
+                "settings must be an object of names and values, as `get_state` returns them.",
+            )?;
             for (key, value) in settings {
                 if !known.contains_key(key) {
                     let keys: Vec<&str> = known.keys().map(String::as_str).collect();
                     return Err(format!(
-                        "settings: there is no `{key}`. There are {}",
+                        "settings: unknown key `{key}`. Valid keys: {}.",
                         keys.join(", ")
                     ));
                 }
                 let value = match value {
                     Value::String(text) => text.clone(),
                     Value::Bool(_) | Value::Number(_) => value.to_string(),
-                    _ => return Err(format!("settings: `{key}` is a text or a number")),
+                    _ => {
+                        return Err(format!(
+                            "settings: `{key}` must be a string, a number or a boolean."
+                        ));
+                    }
                 };
                 if value.contains('\n') {
-                    return Err(format!("settings: `{key}` is of one line"));
+                    return Err(format!("settings: `{key}` must be a single line."));
                 }
                 lines += &format!("{key}={value}\n");
             }
@@ -438,7 +446,7 @@ impl HantekerApp {
                 });
                 if !understood {
                     return Err(format!(
-                        "settings: `{key}` can not be `{value}`. {}",
+                        "settings: `{value}` is not a valid value for `{key}`. {}",
                         values_hint(key)
                     ));
                 }
@@ -453,8 +461,8 @@ impl HantekerApp {
             && *function.as_ref().unwrap_or(&self.settings.function) != DeviceFunction::DMM
         {
             return Err(
-                "multimeter_mode: the device is not the multimeter: `set` the function \
-                 `multimeter` with it."
+                "multimeter_mode needs the function `multimeter`. Set it before, or in \
+                 the same call."
                     .to_owned(),
             );
         }
@@ -469,16 +477,16 @@ impl HantekerApp {
                 .is_none_or(|function| *function == DeviceFunction::AWG);
             if !stays || self.settings.function != DeviceFunction::AWG {
                 return Err(
-                    "generator: the device is not the generator now. `set` the function \
-                     `generator` first, in a call of its own: it answers once the device \
-                     has told what its generator is set to."
+                    "generator: the device is not in generator mode. First call `set` \
+                     with only the function `generator`: that call returns once the device \
+                     has reported its generator settings."
                         .to_owned(),
                 );
             }
             if self.awg_applied.is_none() {
                 return Err(
-                    "generator: the device has not told yet what its generator is set to. \
-                     Try again in a moment."
+                    "generator: the device has not reported its generator settings yet. \
+                     Retry in a moment."
                         .to_owned(),
                 );
             }
@@ -491,15 +499,15 @@ impl HantekerApp {
         if let Some(value) = map.get("test_signal") {
             if self.has_generator != Some(false) {
                 return Err(
-                    "test_signal: only a device without a generator, a 2C42 or 2C72, has \
-                     it. One with a generator has `generator`."
+                    "test_signal is only available on models without a generator (2C42, \
+                     2C72). On models with a generator, use `generator`."
                         .to_owned(),
                 );
             }
             if self.test_signal_applied.is_none() {
                 return Err(
-                    "test_signal: the device has not told yet what it is set to. Try again \
-                     in a moment."
+                    "test_signal: the device has not reported its test signal settings \
+                     yet. Retry in a moment."
                         .to_owned(),
                 );
             }
@@ -510,8 +518,8 @@ impl HantekerApp {
         if let Some(value) = map.get("signals") {
             if !self.virtual_connected() {
                 return Err(
-                    "signals: only the virtual device has them, a real one has what is on \
-                     its inputs."
+                    "signals are only available with the virtual device. A real device \
+                     measures what is connected to its inputs."
                         .to_owned(),
                 );
             }
@@ -585,18 +593,18 @@ impl HantekerApp {
                     Wait::Unlinked => "The device is not disconnected yet.",
                     Wait::Single => {
                         "No capture yet: the device is slow at this time base, or the signal \
-                         has not passed the trigger level. The program still waits for it: \
-                         `get_state` tells when it has stopped, `acquire` with mode `stop` \
-                         ends it."
+                         has not crossed the trigger level. The program is still waiting for \
+                         it. Call `get_state` to see whether it has stopped, or `acquire` \
+                         with mode `stop` to cancel."
                     }
-                    Wait::Auto => "The device has not found its settings yet, and goes on.",
+                    Wait::Auto => "Auto has not finished yet and is still running.",
                     Wait::Generator => {
-                        "The device has not told what its generator is set to: it may have \
-                         none. `get_state` tells the function it is in."
+                        "The device has not reported its generator settings. It may have no \
+                         generator. Call `get_state` to see its current function."
                     }
                     Wait::Capture(_) => {
-                        "No capture yet: the device is slow at this time base, or, with the \
-                         trigger mode normal, the signal has not passed the trigger level."
+                        "No capture yet: the device is slow at this time base, or, in \
+                         trigger mode Normal, the signal has not crossed the trigger level."
                     }
                 };
                 waiting.call.answer(Err(what.to_owned()));
@@ -622,7 +630,9 @@ impl HantekerApp {
                 }
                 Link::Disconnected => {
                     let fault = self.error.clone();
-                    return Some(Err(fault.unwrap_or_else(|| "Not connected.".to_owned())));
+                    return Some(Err(
+                        fault.unwrap_or_else(|| "The device is not connected.".to_owned())
+                    ));
                 }
             },
             Wait::Unlinked => self.link == Link::Disconnected,
@@ -638,9 +648,9 @@ impl HantekerApp {
             Wait::Generator => {
                 if self.settings.function != DeviceFunction::AWG {
                     let fault = self.error.clone();
-                    return Some(Err(
-                        fault.unwrap_or_else(|| "The device is not the generator.".to_owned())
-                    ));
+                    return Some(Err(fault.unwrap_or_else(|| {
+                        "The device did not switch to the generator.".to_owned()
+                    })));
                 }
                 self.awg_applied.is_some()
             }
@@ -653,9 +663,9 @@ impl HantekerApp {
                 // the stop after it are taken in one draw.
                 if !came && self.mode == AcquireMode::Stop {
                     let fault = self.error.clone();
-                    return Some(Err(
-                        fault.unwrap_or_else(|| "Capturing has stopped.".to_owned())
-                    ));
+                    return Some(Err(fault.unwrap_or_else(|| {
+                        "Capturing stopped before a capture was taken.".to_owned()
+                    })));
                 }
                 came
             }
@@ -745,12 +755,12 @@ impl HantekerApp {
     fn captured(&self) -> Result<(), String> {
         self.scope_connected()?;
         if self.traces.is_empty() {
-            return Err("There is no capture yet: `acquire` first.".to_owned());
+            return Err("No capture yet. Call `acquire` first.".to_owned());
         }
         if self.traces_stale() {
             return Err(
-                "The capture is of another time base or scale than is set now: \
-                 `wait_for_capture`, or `acquire` with mode `single`."
+                "The capture was taken with a different time base or scale than is set \
+                 now. Call `wait_for_capture`, or `acquire` with mode `single`."
                     .to_owned(),
             );
         }
@@ -843,9 +853,11 @@ impl HantekerApp {
             Some(value) => number(value, "channel", 1.0..=NUM_CHANNELS as f64)? as usize,
             None => self.traces[0].channel,
         };
-        let trace = self
-            .trace_of(channel)
-            .ok_or_else(|| format!("Channel {channel} is not in the capture: enable it."))?;
+        let trace = self.trace_of(channel).ok_or_else(|| {
+            format!(
+                "Channel {channel} is not in the capture. Enable it with `set` and capture again."
+            )
+        })?;
         let per_div = self.volts_of(channel).per_div;
         let values: Vec<f32> = trace.whole.iter().map(|div| div * per_div).collect();
         let rate = trace.per_div as f64 / self.settings.time_scale.secs_per_div();
@@ -871,10 +883,12 @@ impl HantekerApp {
         let asked = object(&call.arguments, "screenshot", &["area"]).and_then(|map| {
             match map.get("area").and_then(Value::as_str) {
                 None | Some("window") => Ok(egui::Rect::EVERYTHING),
-                Some("screen") => self
-                    .screen_rect
-                    .ok_or("The screen of the scope is not shown.".to_owned()),
-                Some(other) => Err(format!("area: `{other}` is none of screen, window")),
+                Some("screen") => self.screen_rect.ok_or(
+                    "The scope screen is not shown in the window. Use `area` `window`.".to_owned(),
+                ),
+                Some(other) => Err(format!(
+                    "area: `{other}` is not valid. Use `window` or `screen`."
+                )),
             }
         });
         let rect = match asked {
@@ -946,7 +960,7 @@ fn choice<T: Clone>(value: &Value, what: &str, all: &[(T, &'static str)]) -> Res
         })
         .ok_or_else(|| {
             let names: Vec<&str> = all.iter().map(|(_, name)| *name).collect();
-            format!("{what}: one of {}", names.join(", "))
+            format!("{what} must be one of: {}.", names.join(", "))
         })
 }
 
@@ -994,7 +1008,7 @@ const VIEWS: [&str; 3] = ["time", "xy", "spectrum"];
 fn values_hint(key: &str) -> String {
     fn all<T: ToString>(values: impl Iterator<Item = T>) -> String {
         let names: Vec<String> = values.map(|value| value.to_string()).collect();
-        format!("It is one of {}.", names.join(", "))
+        format!("Valid values: {}.", names.join(", "))
     }
     match key {
         "view" => return all(VIEWS.iter()),
@@ -1008,9 +1022,9 @@ fn values_hint(key: &str) -> String {
         "coupling" => all(Coupling::my_iter()),
         "slope" => all(TriggerSlope::my_iter()),
         "mode" => all(TriggerMode::my_iter()),
-        "source" => "It is 1 or 2.".to_owned(),
-        "enabled" | "bandwidth_limit" => "It is true or false.".to_owned(),
-        _ => "`get_state` tells it as it is written.".to_owned(),
+        "source" => "Valid values: 1, 2.".to_owned(),
+        "enabled" | "bandwidth_limit" => "Valid values: true, false.".to_owned(),
+        _ => "Use the format that `get_state` returns.".to_owned(),
     }
 }
 
@@ -1068,7 +1082,8 @@ fn set_generator(awg: &mut AwgSettings, value: &Value) -> Result<Option<bool>, S
         awg.frequency_hz = number(value, "frequency_hz", 1.0..=most as f64)?.round() as u32;
     } else if awg.frequency_hz > most {
         return Err(format!(
-            "frequency_hz: this waveform goes up to {most} Hz, and the generator is at {}",
+            "frequency_hz: this waveform goes up to {most} Hz, but the generator is set \
+             to {} Hz. Give a lower frequency_hz.",
             awg.frequency_hz
         ));
     }
@@ -1081,8 +1096,8 @@ fn set_generator(awg: &mut AwgSettings, value: &Value) -> Result<Option<bool>, S
     }
     if awg.amplitude_v + awg.offset_v.abs() > AWG_MAX_LEVEL + 1e-6 {
         return Err(format!(
-            "The output stays within ±{AWG_MAX_LEVEL} V: an amplitude of {} V and an offset \
-             of {} V go beyond.",
+            "The output must stay within ±{AWG_MAX_LEVEL} V: an amplitude of {} V with an \
+             offset of {} V exceeds it. Reduce amplitude_v or offset_v.",
             awg.amplitude_v, awg.offset_v
         ));
     }
@@ -1098,7 +1113,11 @@ fn set_generator(awg: &mut AwgSettings, value: &Value) -> Result<Option<bool>, S
     percent("trapezoid_high_percent", &mut awg.trap_high)?;
     percent("trapezoid_fall_percent", &mut awg.trap_fall)?;
     if awg.trap_rise as u32 + awg.trap_high as u32 + awg.trap_fall as u32 > 100 {
-        return Err("The parts of the trapezoid are more than 100 percent together.".to_owned());
+        return Err(
+            "trapezoid_rise_percent, trapezoid_high_percent and trapezoid_fall_percent \
+             together exceed 100 %."
+                .to_owned(),
+        );
     }
     awg.limit();
     map.get("output")
@@ -1167,10 +1186,10 @@ fn object<'a>(
 ) -> Result<&'a Map<String, Value>, String> {
     let map = value
         .as_object()
-        .ok_or_else(|| format!("{what}: an object, with any of {}", keys.join(", ")))?;
+        .ok_or_else(|| format!("{what} must be an object with any of: {}.", keys.join(", ")))?;
     match map.keys().find(|key| !keys.contains(&key.as_str())) {
         Some(key) => Err(format!(
-            "{what}: there is no `{key}`. There are {}",
+            "{what}: unknown key `{key}`. Valid keys: {}.",
             keys.join(", ")
         )),
         None => Ok(map),
@@ -1180,14 +1199,20 @@ fn object<'a>(
 fn boolean(value: &Value, what: &str) -> Result<bool, String> {
     value
         .as_bool()
-        .ok_or_else(|| format!("{what}: true or false"))
+        .ok_or_else(|| format!("{what} must be true or false."))
 }
 
 fn number(value: &Value, what: &str, range: std::ops::RangeInclusive<f64>) -> Result<f64, String> {
     value
         .as_f64()
         .filter(|number| range.contains(number))
-        .ok_or_else(|| format!("{what}: a number from {} to {}", range.start(), range.end()))
+        .ok_or_else(|| {
+            format!(
+                "{what} must be a number from {} to {}.",
+                range.start(),
+                range.end()
+            )
+        })
 }
 
 /// The tools, as `tools/list` tells them.
@@ -1199,36 +1224,36 @@ fn tools() -> Value {
     let timeout = json!({
         "type": "number",
         "description": format!(
-            "How long to wait for it, in seconds: {TIMEOUT_S} unless told, {TIMEOUT_MOST_S} \
-             at most."
+            "How long to wait, in seconds. Default {TIMEOUT_S}, maximum {TIMEOUT_MOST_S}."
         ),
     });
     let nothing = json!({"type": "object", "properties": {}, "additionalProperties": false});
     let signal = json!({
         "type": "object",
-        "description": "What the channel gets from the virtual device, in volts at a probe \
-            that is what the channel is set to.",
+        "description": "The signal the virtual device feeds to this channel. Voltages are \
+            at the probe tip, for a probe with the attenuation set for the channel.",
         "properties": {
             "waveform": {"enum": ["off", "sine", "square", "generator"],
-                "description": "`generator` is what the generator of the virtual device \
-                    puts out, whatever the other values."},
+                "description": "`generator` feeds the output of the virtual device's \
+                    generator; the other values are then ignored."},
             "frequency_hz": {"type": "number"},
-            "amplitude_v": {"type": "number", "description": "From the lowest to the highest."},
+            "amplitude_v": {"type": "number", "description": "Peak-to-peak."},
             "offset_v": {"type": "number"},
-            "noise": {"type": "number", "description": "In steps of the converter, RMS."},
+            "noise": {"type": "number", "description": "RMS, in ADC steps (LSB)."},
         },
         "additionalProperties": false,
     });
     let settings = format!(
-        "Settings of the scope by their names, as `get_state` tells them under `settings`; \
-         those not named stay. `ch1_`/`ch2_` with `enabled` (true, false), `scale` ({}; \
-         before the probe), `position` (divisions from the centre, -4 to 4), `probe` ({}), \
-         `coupling` ({}), `bandwidth_limit`; `time_scale` ({}); `time_position` (of the \
-         trigger point, divisions from the centre, -6 to 6); `trigger_source` (1, 2), \
-         `trigger_slope` ({}), `trigger_mode` ({}), `trigger_level` (divisions from the \
-         centre of the screen, not volts: -4 to 4). And how the capture is shown: `view` \
-         (time, xy, spectrum), `math`, `smooth`, the cursors, `retain`, `measures`, the \
-         histogram and the spectrum, as a preset has them.",
+        "Scope settings by name, as `get_state` returns them under `settings`. Settings not \
+         given stay unchanged. Per channel, with the prefix `ch1_` or `ch2_`: `enabled` (true, \
+         false), `scale` ({}; V/div at the scope input, without the probe factor), `position` \
+         (divisions from the centre, -4 to 4), `probe` ({}), `coupling` ({}), \
+         `bandwidth_limit`. Time base: `time_scale` ({}), `time_position` (position of the \
+         trigger point, divisions from the centre, -6 to 6). Trigger: `trigger_source` (1, 2), \
+         `trigger_slope` ({}), `trigger_mode` ({}), `trigger_level` (divisions from the centre \
+         of the screen, not volts: -4 to 4). Display: `view` (time, xy, spectrum), `math`, \
+         `smooth`, the cursors, `retain`, `measures`, the histogram and the spectrum, with the \
+         names a preset uses.",
         names(Scale::my_iter()),
         names(Probe::my_iter()),
         names(Coupling::my_iter()),
@@ -1239,17 +1264,17 @@ fn tools() -> Value {
     json!([
         {
             "name": "get_state",
-            "description": "Whether a device is connected and which, its function, whether \
-                it captures and how many captures came, all the settings of the scope by \
-                name, the reading of the multimeter, the signals of the virtual device, and \
-                the last error.",
+            "description": "Returns whether a device is connected and which one, its \
+                function, whether it is capturing and the number of captures so far, all \
+                scope settings by name, the multimeter reading, the virtual device's signals, \
+                and the last error.",
             "inputSchema": nothing,
         },
         {
             "name": "connect",
-            "description": "Connects to the device on the USB, or with `virtual` to a \
-                device made in the program, a 2D72 with signals set with `set`. The \
-                settings are those the device has. Answers with the state once connected.",
+            "description": "Connects to the device over USB, or with `virtual` to a \
+                simulated 2D72 whose input signals are set with `set`. The settings are read \
+                from the device. Returns the state once connected.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"virtual": {"type": "boolean"}, "timeout_s": timeout},
@@ -1258,7 +1283,8 @@ fn tools() -> Value {
         },
         {
             "name": "disconnect",
-            "description": "Lets the device go: unlocked, running or stopped as it was.",
+            "description": "Releases the device: unlocks it and leaves it running or stopped \
+                as it was.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"timeout_s": timeout},
@@ -1267,11 +1293,11 @@ fn tools() -> Value {
         },
         {
             "name": "set",
-            "description": "Sets the function of the device, settings of the scope, the mode \
-                of the multimeter, the generator or the test signal, and the signals of \
-                the virtual device: all that is given or, if any of it can not \
-                be, nothing. Answers with the state as it is then. The device may change \
-                related settings by itself, which `get_state` tells a moment later.",
+            "description": "Sets the device function, scope settings, the multimeter mode, \
+                the generator or the test signal, and the virtual device's signals. Either \
+                everything given is applied or, if any of it is invalid, nothing. Returns \
+                the resulting state. The device may change related settings by itself; \
+                `get_state` shows them a moment later.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1284,25 +1310,25 @@ fn tools() -> Value {
                     "multimeter_mode": {
                         "enum": ["ac_a", "dc_a", "ac_ma", "dc_ma", "dc_mv", "dc_v", "ac_v",
                             "capacitance", "resistance", "continuity", "diode"],
-                        "description": "What the multimeter measures, while the function \
-                            is `multimeter` or is set to it in the same call. The leads \
-                            are to be in the sockets of that mode. `get_state` tells the \
-                            reading once it is of the new mode, with `acquire` at `run`.",
+                        "description": "What the multimeter measures. Needs the function \
+                            `multimeter`, set before or in the same call. Connect the test \
+                            leads to the sockets for that mode. With `acquire` mode `run`, \
+                            `get_state` shows the reading once it is in the new mode.",
                     },
                     "generator": {
                         "type": "object",
-                        "description": "The generator of a 2D42 or 2D72, while the function \
-                            is `generator`: set that first, in a call of its own. Those \
-                            not named stay. The output stays within ±2.5 V, amplitude and \
-                            offset together; the amplitude is from the offset to the top. \
-                            Whether the output is on the device does not tell: `output` \
-                            turns it on or off.",
+                        "description": "The AWG of a 2D42 or 2D72. Needs the function \
+                            `generator`: set it first, in a separate call. Values not given \
+                            stay unchanged. Amplitude plus offset must stay within ±2.5 V; \
+                            the amplitude is measured from the offset to the peak. The \
+                            device does not report whether the output is on: use `output` \
+                            to turn it on or off.",
                         "properties": {
                             "waveform": {"enum": ["square", "ramp", "sine", "trapezoid",
                                 "arbitrary1", "arbitrary2", "arbitrary3", "arbitrary4"]},
-                            "frequency_hz": {"type": "integer", "description": "From 1: up \
-                                to 10 MHz for a square, 1 MHz for a ramp, 5 MHz for a \
-                                trapezoid, 25 MHz for the others."},
+                            "frequency_hz": {"type": "integer", "description": "From 1 Hz \
+                                up to 10 MHz for square, 1 MHz for ramp, 5 MHz for \
+                                trapezoid, and 25 MHz for the other waveforms."},
                             "amplitude_v": {"type": "number"},
                             "offset_v": {"type": "number"},
                             "square_high_percent": {"type": "integer"},
@@ -1316,13 +1342,14 @@ fn tools() -> Value {
                     },
                     "test_signal": {
                         "type": "object",
-                        "description": "The square a 2C42 or 2C72, which have no \
-                            generator, put out in its place: in any function.",
+                        "description": "The square wave that a 2C42 or 2C72 outputs, as \
+                            these models have no generator. Can be set in any function.",
                         "properties": {
                             "frequency_hz": {"type": "integer",
                                 "description": "1 to 10000000."},
                             "high_percent": {"type": "integer",
-                                "description": "How much of the period it is high."},
+                                "description": "Duty cycle: the percentage of the period the \
+                                signal is high."},
                         },
                         "additionalProperties": false,
                     },
@@ -1337,11 +1364,11 @@ fn tools() -> Value {
         },
         {
             "name": "acquire",
-            "description": "`run` captures on and on, `stop` ends that, `single` takes one \
-                capture and answers when it is there, `auto` has the device find its \
-                settings for the signal, as its Auto key does, and answers when it has: \
-                only while not capturing. With the function `multimeter`, `run` reads the \
-                multimeter. While it captures the keys and the screen of the device are \
+            "description": "`run` captures continuously; `stop` stops capturing; `single` \
+                takes one capture and returns when it arrives; `auto` lets the device choose \
+                settings for the signal, like its Auto key, and returns when it is done \
+                (only while capturing is stopped). With the function `multimeter`, `run` \
+                reads the multimeter. While capturing, the device's keys and screen are \
                 off.",
             "inputSchema": {
                 "type": "object",
@@ -1355,8 +1382,8 @@ fn tools() -> Value {
         },
         {
             "name": "wait_for_capture",
-            "description": "While it runs: answers when a capture has come that was made \
-                with the settings as they are now.",
+            "description": "While capturing runs: returns when a capture taken with the \
+                current settings arrives.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"timeout_s": timeout},
@@ -1365,43 +1392,43 @@ fn tools() -> Value {
         },
         {
             "name": "get_measurements",
-            "description": "What is measured of the capture shown, of each channel: vpp, \
-                mean, min, max, rms, ac_rms in volts, period_s, frequency_hz, duty (0 to \
-                1), rise_s, fall_s, and whether the signal is clipped. Of the math trace \
-                its levels. What can not be measured is left out: without a whole period \
-                on the screen there is no frequency.",
+            "description": "Measurements of the displayed capture, for each channel: vpp, \
+                mean, min, max, rms and ac_rms in volts, period_s, frequency_hz, duty (0 to \
+                1), rise_s, fall_s, and whether the signal is clipped. For the math trace, \
+                its levels. Values that cannot be measured are omitted: without a full \
+                period on screen there is no frequency.",
             "inputSchema": nothing,
         },
         {
             "name": "get_samples",
-            "description": "The samples of the capture shown as CSV: the time in seconds \
-                from the trigger and the volts of each channel. Of the 1200 of a screen \
-                `points` rows at most, evenly through them, the first and the last \
-                among them.",
+            "description": "Samples of the displayed capture as CSV: the time in seconds \
+                from the trigger, and the voltage of each channel. Of the 1200 samples per \
+                screen, returns at most `points` rows, evenly spaced, including the first \
+                and the last.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"points": {
                     "type": "integer",
-                    "description": format!("{POINTS} unless told, {POINTS_MOST} at most."),
+                    "description": format!("Default {POINTS}, maximum {POINTS_MOST}."),
                 }},
                 "additionalProperties": false,
             },
         },
         {
             "name": "get_spectrum",
-            "description": "The highest peaks of the spectrum of a channel of the capture \
-                shown, in dBV (RMS), with the window set as `spectrum_window`. The device \
-                has 8 bits: what is 50 dB below the highest is noise of the converter. It \
-                does not filter for the sample rate: a signal above half of it shows at \
-                another frequency.",
+            "description": "The highest peaks in the spectrum of one channel of the \
+                displayed capture, in dBV (RMS), with the FFT window set by \
+                `spectrum_window`. The device has 8 bits: anything 50 dB or more below the \
+                highest peak is ADC noise. There is no anti-aliasing filter: a signal above \
+                half the sample rate (Nyquist) appears at an aliased frequency.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "channel": {"type": "integer", "description": "1 or 2: the first \
-                        captured unless told."},
+                    "channel": {"type": "integer", "description": "1 or 2. Default: \
+                        the first channel in the capture."},
                     "peaks": {
                         "type": "integer",
-                        "description": format!("{PEAKS} unless told, {PEAKS_MOST} at most."),
+                        "description": format!("Default {PEAKS}, maximum {PEAKS_MOST}."),
                     },
                 },
                 "additionalProperties": false,
@@ -1409,8 +1436,8 @@ fn tools() -> Value {
         },
         {
             "name": "preset",
-            "description": "The presets, settings of the scope kept under names: `list` \
-                them, `load` one, `save` the settings as they are, `delete` one.",
+            "description": "Presets are scope settings saved under a name: `list` them, \
+                `load` one, `save` the current settings, or `delete` one.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1423,8 +1450,8 @@ fn tools() -> Value {
         },
         {
             "name": "screenshot",
-            "description": "A picture of the window as it is, a PNG, or with `area` \
-                `screen` of the screen of the scope alone.",
+            "description": "A PNG image of the whole window or, with `area` set to \
+                `screen`, of the scope screen only.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"area": {"enum": ["window", "screen"]}},

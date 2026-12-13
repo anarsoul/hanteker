@@ -18,21 +18,22 @@ const USAGE: &str = "Usage: hanteker_gui [--connect | --run] [--virtual] [--log 
                     [--mcp | --no-mcp] [--mcp-port PORT]
                     [--renderer wgpu|glow] [--fallback-adapter]
 
-  --connect           connect to the device at the start
-  --run               connect, and capture
-  --virtual           connect to a device made in the program, with
-                      signals made in it: no device is needed
-  --log FILE          write the log to FILE, made anew
-  --mcp               have the MCP server on for this run, at
-                      http://127.0.0.1:2072/mcp, whatever is set under Device
-  --no-mcp            have it off for this run
-  --mcp-port PORT     have it on another port
-  --renderer NAME     draw with wgpu, as is done without it, or with glow,
-                      for a GPU of no more than OpenGL ES 2.0 or OpenGL 2.1
-  --fallback-adapter  draw without the GPU, with a software adapter, as
-                      is done when the GPU fails
-  --version           tell the version of the program
-  --help              tell this";
+  --connect           connect to the device at startup
+  --run               connect to the device and start capturing
+  --virtual           connect to a simulated device with generated
+                      signals: no hardware is needed
+  --log FILE          write the log to FILE, overwriting it
+  --mcp               enable the MCP server at http://127.0.0.1:2072/mcp
+                      for this run, whatever the MCP server setting says
+  --no-mcp            disable the MCP server for this run
+  --mcp-port PORT     use PORT for the MCP server instead of 2072; this
+                      does not enable the server by itself
+  --renderer NAME     draw with wgpu (the default) or with glow; glow is
+                      for GPUs with only OpenGL ES 2.0 or OpenGL 2.1
+  --fallback-adapter  draw with a software adapter instead of the GPU;
+                      this is done automatically when the GPU fails
+  --version           print the version and exit
+  --help              print this help and exit";
 
 /// A program of the Windows subsystem has no console: what it prints goes
 /// nowhere unless it takes that of the command line it was started from.
@@ -119,7 +120,7 @@ fn fallback_adapter(
         .cloned()
         .ok_or_else(|| {
             format!(
-                "no software adapter that can draw to the window, of: {}",
+                "No software adapter can draw to the window. Adapters found: {}",
                 described(adapters)
             )
         })
@@ -172,7 +173,7 @@ fn windows_adapter(
         })
         .ok_or_else(|| {
             format!(
-                "no adapter that can draw to the window, of: {}",
+                "No adapter can draw to the window. Adapters found: {}",
                 described(adapters)
             )
         })?;
@@ -252,18 +253,18 @@ fn main() -> eframe::Result {
             }
             "--log" => match arguments.next() {
                 Some(path) => log = Some(path),
-                None => refuse("--log: of no file"),
+                None => refuse("--log needs a file name"),
             },
             "--mcp" => remote.forced = Some(true),
             "--no-mcp" => remote.forced = Some(false),
             "--mcp-port" => match arguments.next().map(|port| port.parse()) {
                 Some(Ok(port)) => remote.port = port,
-                _ => refuse("--mcp-port: of no port"),
+                _ => refuse("--mcp-port needs a port number from 0 to 65535"),
             },
             "--renderer" => match arguments.next().as_deref() {
                 Some("wgpu") => renderer = eframe::Renderer::Wgpu,
                 Some("glow") => renderer = eframe::Renderer::Glow,
-                _ => refuse("--renderer: of neither wgpu nor glow"),
+                _ => refuse("--renderer must be wgpu or glow"),
             },
             "--fallback-adapter" => fallback = true,
             "--help" | "-h" => {
@@ -276,19 +277,22 @@ fn main() -> eframe::Result {
                 print!("{}", app::versions());
                 return Ok(());
             }
-            other => refuse(&format!("{other}: not understood")),
+            other => refuse(&format!("Unknown option: {other}")),
         }
     }
     // The adapters are of wgpu: glow draws with the OpenGL the system gives
     // it, which is Mesa's to have drawn without the GPU.
     if fallback && renderer == eframe::Renderer::Glow {
         refuse(
-            "--fallback-adapter: not with --renderer glow; \
-             with Mesa, LIBGL_ALWAYS_SOFTWARE=1 draws without the GPU",
+            "--fallback-adapter cannot be used with --renderer glow. \
+             With Mesa, set LIBGL_ALWAYS_SOFTWARE=1 to draw without the GPU.",
         );
     }
     if let Err(error) = init_log(log.as_deref()) {
-        refuse(&format!("--log {}: {error}", log.unwrap_or_default()));
+        refuse(&format!(
+            "Cannot write the log to {}: {error}",
+            log.unwrap_or_default()
+        ));
     }
 
     let state = state::State::load();
@@ -316,7 +320,7 @@ fn main() -> eframe::Result {
     // being among those wgpu chooses of, after the GPUs, without the flag.
     let mut details = String::new();
     if !fallback && let Err(eframe::Error::Wgpu(error)) = &result {
-        log::warn!("The window could not be made: {error}. Trying a software adapter.");
+        log::warn!("Cannot create the window: {error}. Trying a software adapter.");
         match run(true) {
             Ok(()) => return Ok(()),
             // The first error is the one to tell: the second is most often
@@ -327,7 +331,7 @@ fn main() -> eframe::Result {
     // As when wgpu finds no adapter it can use, in a virtual machine of no
     // 3D, or fails with every one it tries; or glow got no OpenGL.
     if let Err(error) = &result {
-        report::fatal(&format!("The window could not be made: {error}"), &details);
+        report::fatal(&format!("Cannot create the window: {error}"), &details);
     }
     result
 }
