@@ -109,6 +109,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - GUI: the window no larger than the screen. Windows shows none that is
   larger, as 1280x830 on 1920x1080 at a scale of 150 %: the program ran
   and nothing was seen of it.
+- GUI: in a narrow window, the toolbar and the rows below the screen
+  continue on a second line; their buttons went off the edge of the window.
 - A capture that was asked for with no bytes, or not read to its end, had
   the stock firmware write samples over its own settings: neither is done
   any more.

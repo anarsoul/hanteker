@@ -232,6 +232,13 @@ pub struct HantekerApp {
     /// Where the scope screen was in the last frame, to cut it out of a
     /// picture of the window.
     screen_rect: Option<egui::Rect>,
+    /// How wide the right of the toolbar was in the last frame: it goes
+    /// to a line of its own when the rest leaves too little room.
+    toolbar_right_width: f32,
+    /// How much higher than one line each the rows below the screen were
+    /// in the last frame, wrapped in a narrow window. The screen leaves
+    /// that much more room for them.
+    rows_wrapped: f32,
     /// Pictures of the window that were asked for arrive here.
     shots: (
         Sender<Arc<egui::ColorImage>>,
@@ -492,6 +499,8 @@ impl HantekerApp {
             error: None,
             notice: None,
             screen_rect: None,
+            toolbar_right_width: 0.0,
+            rows_wrapped: 0.0,
             shots: channel(),
             saves: channel(),
             saving: false,
@@ -877,7 +886,7 @@ impl HantekerApp {
     // ------------------------------------------------------------------ UI
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             match &self.link {
                 Link::Disconnected => {
                     if ui
@@ -922,53 +931,58 @@ impl HantekerApp {
                 let label = function_name(&function);
                 // Known only once the device has refused it.
                 let available = !self.unavailable.contains(&function);
-                ui.add_enabled_ui(available, |ui| {
-                    ui.selectable_value(&mut self.settings.function, function, label)
-                        .on_disabled_hover_text("Not available on this device.");
-                });
+                // Each button straight in the row: a row wraps only the
+                // widgets that are its own, not those of a `Ui` inside it.
+                let selected = self.settings.function == function;
+                if ui
+                    .add_enabled(available, egui::Button::selectable(selected, label))
+                    .on_disabled_hover_text("Not available on this device.")
+                    .clicked()
+                {
+                    self.settings.function = function;
+                }
             }
 
             ui.separator();
 
             // Run captures with the scope and reads the multimeter.
             let scope = self.settings.function == DeviceFunction::Scope;
-            ui.add_enabled_ui(self.can_acquire(), |ui| {
-                // Also while a single capture is waited for: it can take
-                // minutes at the slow time bases.
-                let running = self.mode != AcquireMode::Stop;
-                let label = if running { "Stop" } else { "Run" };
-                if ui
-                    .add(
-                        egui::Button::new(label)
-                            .selected(running)
-                            .min_size(egui::vec2(64.0, 0.0)),
-                    )
-                    .on_hover_text("Start or stop continuous capture. Key: Space")
-                    .clicked()
-                {
-                    self.toggle_run();
-                }
-                if ui
-                    .add_enabled(self.can_single(), egui::Button::new("Single"))
-                    .on_hover_text(
-                        "Take one capture and stop. While running, stop after the next \
-                         capture. Key: S",
-                    )
-                    .clicked()
-                {
-                    self.single();
-                }
-                if ui
-                    .add_enabled(self.can_auto(), egui::Button::new("Auto"))
-                    .on_hover_text(
-                        "Let the device's auto set choose settings that show the signal. \
-                         Key: A",
-                    )
-                    .clicked()
-                {
-                    self.auto_set();
-                }
-            });
+            // Also while a single capture is waited for: it can take
+            // minutes at the slow time bases.
+            let running = self.mode != AcquireMode::Stop;
+            let label = if running { "Stop" } else { "Run" };
+            if ui
+                .add_enabled(
+                    self.can_acquire(),
+                    egui::Button::new(label)
+                        .selected(running)
+                        .min_size(egui::vec2(64.0, 0.0)),
+                )
+                .on_hover_text("Start or stop continuous capture. Key: Space")
+                .clicked()
+            {
+                self.toggle_run();
+            }
+            if ui
+                .add_enabled(self.can_single(), egui::Button::new("Single"))
+                .on_hover_text(
+                    "Take one capture and stop. While running, stop after the next \
+                     capture. Key: S",
+                )
+                .clicked()
+            {
+                self.single();
+            }
+            if ui
+                .add_enabled(self.can_auto(), egui::Button::new("Auto"))
+                .on_hover_text(
+                    "Let the device's auto set choose settings that show the signal. \
+                     Key: A",
+                )
+                .clicked()
+            {
+                self.auto_set();
+            }
             if self.auto_setting {
                 ui.spinner();
                 ui.label("Auto set in progress on the device…");
@@ -984,28 +998,15 @@ impl HantekerApp {
                     .on_hover_text("Frequency spectrum (FFT) of the capture.");
             }
 
-            // What keeps, away from what captures: from the right, so in
-            // reverse.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Both windows are in the middle: one of them at a time.
-                if ui
-                    .add(egui::Button::new("?").selected(self.help))
-                    .on_hover_text("Keyboard and mouse shortcuts. Key: ? or F1")
-                    .clicked()
-                {
-                    self.help = !self.help;
-                    self.settings_open &= !self.help;
-                }
-                if ui
-                    .add(egui::Button::new("⚙").selected(self.settings_open))
-                    .on_hover_text(
-                        "Device and program settings: test signal, MCP server, version info.",
-                    )
-                    .clicked()
-                {
-                    self.settings_open = !self.settings_open;
-                    self.help = false;
-                }
+            // What keeps, away from what captures: at the right, on a line
+            // of its own if the rest leaves too little room.
+            let width = self.toolbar_right_width;
+            if ui.available_rect_before_wrap().width() < width {
+                ui.end_row();
+            }
+            ui.add_space((ui.available_rect_before_wrap().width() - width).max(0.0));
+            let right = ui.horizontal(|ui| {
+                self.presets_menu(ui);
                 if scope {
                     ui.add_enabled_ui(self.can_export(), |ui| {
                         ui.menu_button("Export", |ui| {
@@ -1031,8 +1032,31 @@ impl HantekerApp {
                         .on_hover_text("Save the capture as CSV data or a PNG image.");
                     });
                 }
-                self.presets_menu(ui);
+                if ui
+                    .add(egui::Button::new("⚙").selected(self.settings_open))
+                    .on_hover_text(
+                        "Device and program settings: test signal, MCP server, version info.",
+                    )
+                    .clicked()
+                {
+                    self.settings_open = !self.settings_open;
+                    self.help = false;
+                }
+                // Both windows are in the middle: one of them at a time.
+                if ui
+                    .add(egui::Button::new("?").selected(self.help))
+                    .on_hover_text("Keyboard and mouse shortcuts. Key: ? or F1")
+                    .clicked()
+                {
+                    self.help = !self.help;
+                    self.settings_open &= !self.help;
+                }
             });
+            let measured = right.response.rect.width();
+            if measured != width {
+                self.toolbar_right_width = measured;
+                ui.ctx().request_repaint();
+            }
         });
     }
 
@@ -1686,7 +1710,7 @@ impl HantekerApp {
         let table = self.readout_table(ui, math.as_ref(), ui.available_width());
         // What the histogram found has one too.
         let rows = self.readout_lines(&table) + 1 + cursors + self.gathers() as usize;
-        let readout_height = 24.0 * rows as f32;
+        let readout_height = 24.0 * rows as f32 + self.rows_wrapped;
         let mut size = ui.available_size();
         size.y = (size.y - readout_height).max(100.0);
 
@@ -1792,16 +1816,21 @@ impl HantekerApp {
         self.turn_wheel(ui.ctx());
         self.measure(ui.ctx(), math.as_ref());
         self.readout(ui, math.as_ref(), &table);
-        self.shown_row(ui);
+        let mut wrapped = self.shown_row(ui);
         if self.gathers() {
-            ui.horizontal(|ui| {
+            let row = ui.horizontal_wrapped(|ui| {
                 for (color, text) in self.histogram_label(math.as_ref()) {
                     ui.colored_label(color, text);
                 }
             });
+            wrapped += beyond_line(ui, row.response.rect);
         }
         if self.view != View::Xy {
-            self.cursor_readout(ui);
+            wrapped += self.cursor_readout(ui);
+        }
+        if wrapped != self.rows_wrapped {
+            self.rows_wrapped = wrapped;
+            ui.ctx().request_repaint();
         }
     }
 
@@ -2068,8 +2097,8 @@ impl HantekerApp {
 
     /// The row below the measurements: how the capture is shown, what
     /// there is to choose for the view.
-    fn shown_row(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+    fn shown_row(&mut self, ui: &mut egui::Ui) -> f32 {
+        let row = ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.measures_on, "")
                 .on_hover_text("Show or hide the measurements. Key: M");
             self.measure_menu(ui);
@@ -2138,15 +2167,16 @@ impl HantekerApp {
                 }
             }
         });
+        beyond_line(ui, row.response.rect)
     }
 
-    fn cursor_readout(&mut self, ui: &mut egui::Ui) {
+    fn cursor_readout(&mut self, ui: &mut egui::Ui) -> f32 {
         let name = |text: &str| RichText::new(text).color(screen::CURSOR_COLOR);
 
         // On the spectrum the cursors of times are markers of frequencies,
         // and those of volts are of its levels.
         let spectrum = self.view == View::Spectrum;
-        ui.horizontal(|ui| {
+        let times = ui.horizontal_wrapped(|ui| {
             if spectrum {
                 ui.checkbox(&mut self.cursors_time_on, name("Markers"))
                     .on_hover_text("Two frequency markers to drag along the spectrum.");
@@ -2179,7 +2209,7 @@ impl HantekerApp {
             }
         });
 
-        ui.horizontal(|ui| {
+        let levels = ui.horizontal_wrapped(|ui| {
             if spectrum {
                 ui.checkbox(&mut self.cursors_level_on, name("Level cursors"))
                     .on_hover_text(
@@ -2223,6 +2253,7 @@ impl HantekerApp {
                 }
             }
         });
+        beyond_line(ui, times.response.rect) + beyond_line(ui, levels.response.rect)
     }
 }
 
@@ -2237,6 +2268,14 @@ impl Drop for HantekerApp {
 
 /// The keys, as the help window tells them. Those of the scope alone do
 /// nothing with the multimeter or the generator.
+/// How much higher than one line a row that wraps came out: none while
+/// it fits on one.
+fn beyond_line(ui: &egui::Ui, rect: egui::Rect) -> f32 {
+    let line = ui.spacing().interact_size.y;
+    let beyond = rect.height() - line;
+    if beyond < line / 2.0 { 0.0 } else { beyond }
+}
+
 const KEYS: [(&str, &str); 12] = [
     ("Space", "Run or stop"),
     ("S", "Single capture"),
