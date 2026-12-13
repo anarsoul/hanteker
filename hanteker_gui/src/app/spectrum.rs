@@ -432,7 +432,7 @@ impl HantekerApp {
             .response
             .on_hover_text(self.spectrum_window.hint());
         ui.separator();
-        ui.label("Scale");
+        // Its unit tells what it is: no label, to keep the row short.
         egui::ComboBox::from_id_salt("spectrum_db_per_div")
             .width(64.0)
             .selected_text(format!("{} dB/div", self.spectrum_db_per_div))
@@ -440,7 +440,9 @@ impl HantekerApp {
                 for db in SPECTRUM_DB_PER_DIV {
                     ui.selectable_value(&mut self.spectrum_db_per_div, db, format!("{db} dB/div"));
                 }
-            });
+            })
+            .response
+            .on_hover_text("Vertical scale of the spectrum.");
         ui.separator();
         let hint = "The level at the top of the graph. Auto sets it from the scale, just \
                     above a sine that fills the screen.";

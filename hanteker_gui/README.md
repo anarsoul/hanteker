@@ -380,7 +380,7 @@ the whole spectrum.
 There are no other windows: what they improve is below what a capture of
 eight bits and 1200 samples can show.
 
-`Scale` is 5, 10 or 20 dB/div. A finer scale would show nothing more,
+The vertical scale is 5, 10 or 20 dB/div. A finer scale would show nothing more,
 since a capture has eight bits: from its largest sine down to one step is
 48 dB. `Top` is the level at the top of the graph. With `Auto`, the largest
 sine that fits the screen is just below it. Otherwise it is the level typed
@@ -447,7 +447,7 @@ after it has been turned `On` or `Off` here.
 
 The window size, the cursors, `Capture rate`, `Retain` with `Graded`,
 `Histogram` with `Log`, the measurements chosen in `Measure` and whether
-they are shown, the spectrum's `Window`, `Scale`, `Top`, markers and level
+they are shown, the spectrum's `Window`, dB/div, `Top`, markers and level
 cursors, the folder of the last saved file, and whether the MCP server is
 on are remembered for the next start. They are stored in
 `hanteker/gui.conf` in the system configuration folder (`~/.config` on
@@ -457,7 +457,7 @@ Linux).
 name and restores them. A preset contains the scope settings, which are
 the device's, and the display options: the view, the math trace, `Smooth`,
 the cursors, `Retain`, the measurements, the histogram, and the spectrum's
-`Window`, `Scale`, `Top`, markers and level cursors. It does not include
+`Window`, dB/div, `Top`, markers and level cursors. It does not include
 the trace chosen with `Source` or `Average`. `Save as…` asks for a name and
 replaces an existing preset of that name. `Delete` removes a preset, also
 without a device.
