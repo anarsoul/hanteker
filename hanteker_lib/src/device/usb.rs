@@ -21,25 +21,29 @@ const RESET_COMEBACK: Duration = Duration::from_secs(3);
 /// What went wrong on the USB.
 #[derive(Error, Clone, PartialEq, Eq, Debug)]
 pub enum UsbError {
-    #[error("no device {vid:04x}:{pid:04x} found")]
+    #[error(
+        "no USB device {vid:04x}:{pid:04x} found; check that the scope is connected and switched on"
+    )]
     NotFound { vid: u16, pid: u16 },
 
-    #[error("{count} devices {vid:04x}:{pid:04x} found, only one can be used")]
+    #[error("{count} USB devices {vid:04x}:{pid:04x} found; connect only one")]
     TooMany { vid: u16, pid: u16, count: usize },
 
-    #[error("timed out")]
+    #[error("USB transfer timed out")]
     Timeout,
 
-    #[error("the device is gone")]
+    #[error("the device was disconnected")]
     Disconnected,
 
-    #[error("input/output error")]
+    #[error("USB input/output error")]
     Io,
 
-    #[error("access denied, the device is not for this user")]
+    #[error(
+        "permission denied: this user cannot access the device (on Linux, install the udev rule from the README)"
+    )]
     Access,
 
-    #[error("the device is busy, another program has it")]
+    #[error("the device is in use by another program; close that program and try again")]
     Busy,
 
     #[error("{0}")]
@@ -246,7 +250,10 @@ impl UsbDevice {
             }
         }
         let Some(interface) = interface else {
-            return Err(first_error.map_or(UsbError::Other("no interface".to_string()), Into::into));
+            return Err(first_error.map_or(
+                UsbError::Other("the device has no USB interface".to_string()),
+                Into::into,
+            ));
         };
         let ep_out = interface.endpoint::<Bulk, Out>(out)?;
         let ep_in = interface.endpoint::<Bulk, In>(r#in)?;
@@ -300,7 +307,7 @@ impl UsbDevice {
         let data = &completion.buffer[..completion.actual_len];
         let Some(buf_part) = buf.get_mut(..data.len()) else {
             return Err(UsbError::Other(format!(
-                "the device sent {} bytes, {} were asked for",
+                "the device sent {} bytes, more than the {} expected",
                 data.len(),
                 buf.len()
             )));

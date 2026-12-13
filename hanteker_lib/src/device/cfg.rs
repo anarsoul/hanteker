@@ -8,8 +8,11 @@ use strum_macros::{Display, EnumIter, EnumString, VariantNames};
 #[derive(Display, Debug, Clone, EnumString, EnumIter, VariantNames, PartialEq, Eq)]
 #[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum DeviceFunction {
+    /// Oscilloscope
     Scope,
+    /// Signal generator (2D42 and 2D72 only)
     AWG,
+    /// Multimeter
     DMM,
 }
 
@@ -36,8 +39,11 @@ impl DeviceFunction {
 #[derive(Display, Debug, Clone, EnumString, EnumIter, VariantNames, PartialEq, Eq)]
 #[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum Coupling {
+    /// AC coupling: blocks the DC component
     AC,
+    /// DC coupling
     DC,
+    /// Input grounded
     GND,
 }
 
@@ -64,9 +70,13 @@ impl Coupling {
 #[derive(Display, Debug, Clone, EnumString, EnumIter, VariantNames, PartialEq, Eq)]
 #[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum Probe {
+    /// 1:1 probe
     X1,
+    /// 10:1 probe
     X10,
+    /// 100:1 probe
     X100,
+    /// 1000:1 probe
     X1000,
 }
 
@@ -226,8 +236,11 @@ impl TimeScale {
 #[derive(Display, Debug, Clone, EnumString, EnumIter, VariantNames, PartialEq, Eq)]
 #[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum TriggerSlope {
+    /// Rising edge
     Rising,
+    /// Falling edge
     Falling,
+    /// Both edges
     Both,
 }
 
@@ -255,8 +268,11 @@ impl TriggerSlope {
 #[derive(Display, Debug, Clone, EnumString, EnumIter, VariantNames, PartialEq, Eq)]
 #[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum TriggerMode {
+    /// Capture on a trigger, or without one if none occurs
     Auto,
+    /// Capture only on a trigger
     Normal,
+    /// Capture once on a trigger, then stop
     Single,
 }
 
@@ -284,13 +300,21 @@ impl TriggerMode {
 #[derive(Display, Debug, Clone, EnumString, EnumIter, VariantNames, PartialEq, Eq)]
 #[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum AwgType {
+    /// Square wave
     Square,
+    /// Ramp (sawtooth or triangle)
     Ramp,
+    /// Sine wave
     Sin,
+    /// Trapezoid
     Trap,
+    /// Arbitrary waveform 1
     Arb1,
+    /// Arbitrary waveform 2
     Arb2,
+    /// Arbitrary waveform 3
     Arb3,
+    /// Arbitrary waveform 4
     Arb4,
 }
 

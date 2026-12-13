@@ -337,7 +337,7 @@ impl VirtualDevice {
         let reply = self.replies.pop_front().ok_or(UsbError::Timeout)?;
         let Some(part) = buf.get_mut(..reply.len()) else {
             return Err(UsbError::Other(format!(
-                "the device sent {} bytes, {} were asked for",
+                "the device sent {} bytes, more than the {} expected",
                 reply.len(),
                 buf.len()
             )));
