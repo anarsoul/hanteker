@@ -1,7 +1,8 @@
-### Hanteker
-A library to talk to the Hantek 2xx2 handheld oscilloscopes (2C42, 2C72,
-2D42, 2D72) over USB: the settings of the scope, captures, the multimeter
-and the generator.
+# Hanteker
+
+A library for controlling the Hantek 2xx2 handheld oscilloscopes (2C42,
+2C72, 2D42, 2D72) over USB: scope settings, captures, the multimeter and
+the signal generator.
 
 ```rust
 use std::time::Duration;
@@ -15,18 +16,23 @@ let samples = hantek.capture(&[1], 1200)?;
 hantek.close()?;
 ```
 
-The device is claimed from `open` on, until `close` or the drop. Which USB
-library it is talked to with is not part of the API.
+`open` claims the device, and it stays claimed until `close` is called or
+the `Hantek2xx2` is dropped. The USB library used underneath is not part of
+the API.
 
-With the `cli` feature the enums of the settings can be used as values of
-clap arguments.
+With the `cli` feature, the settings enums can be used as values of clap
+arguments.
 
-### UI
+## User interfaces
+
 Both are in the [same repository](https://github.com/hkoosha/hanteker):
+
 - a CLI, [hanteker\_cli](https://crates.io/crates/hanteker_cli)
 - a GUI, `hanteker_gui`
 
-Tested with a Hantek 2C72, on Linux, macOS and Windows.
+Tested with a Hantek 2C72 on Linux, macOS and Windows.
 
-### Disclaimer
-I take no responsibility if this app breaks your oscilloscope! use at your own risk.
+## Disclaimer
+
+I take no responsibility if this program breaks your oscilloscope. Use it
+at your own risk.
