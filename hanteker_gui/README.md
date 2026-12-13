@@ -85,6 +85,13 @@ with OpenGL, and with Vulkan last; a discrete GPU comes before an
 integrated one. The environment variable `WGPU_BACKEND`, as `dx12`, `gl` or
 `vulkan`, has it be that one.
 
+wgpu, which draws the window, needs Vulkan, Metal, Direct3D 12, OpenGL 3.3
+or OpenGL ES 3.0. A GPU of no more than OpenGL ES 2.0 or OpenGL 2.1, as a
+Mali-400 with the lima driver, draws it with `--renderer glow`; the log
+tells then the renderer, version and vendor of OpenGL. `--fallback-adapter`
+is of wgpu and not with glow: with Mesa, `LIBGL_ALWAYS_SOFTWARE=1` draws
+without the GPU there.
+
 There are keys for what is used most, as long as nothing is being typed in;
 `Ctrl` is `Cmd` on a Mac:
 
