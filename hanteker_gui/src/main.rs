@@ -125,11 +125,13 @@ fn fallback_adapter(
 /// Where an adapter stands among those of Windows: the least is taken.
 /// A GPU before what is none, the one `WGPU_POWER_PREF` asks for first,
 /// as wgpu has it; and of the same, Direct3D 12, OpenGL, Vulkan. wgpu
-/// asks Vulkan first, and on an Intel UHD 620 with the driver
-/// 31.0.101.2135 nothing came of the start of rusty6022, which makes its
-/// window as this program does, after it: no window, and no error to fall
-/// back on. Others tell the same of the Vulkan driver of Intel's older
-/// graphics, and that Direct3D 12 works there.
+/// asks Vulkan first. On Intel UHD 620 and UHD 615 with the driver
+/// 31.0.101.2135 (Windows 11), igvk64.dll crashes rusty6022, which makes
+/// its window as this program does, with an access violation right after
+/// vkCreateDevice: the process is gone with no panic and no error to fall
+/// back on. It is a bug of wgpu 30, gfx-rs/wgpu#9845: a descriptor pool
+/// of no sizes, which Intel's legacy driver does not take. Direct3D 12
+/// works on the same GPUs.
 fn rank(
     device: eframe::wgpu::DeviceType,
     backend: eframe::wgpu::Backend,
