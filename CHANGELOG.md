@@ -81,6 +81,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The Windows programs start where the Visual C++ redistributable is not
+  installed: they failed there with `VCRUNTIME140.dll` missing. The C
+  runtime is linked into the `.exe`.
 - A capture that was asked for with no bytes, or not read to its end, had
   the stock firmware write samples over its own settings: neither is done
   any more.
