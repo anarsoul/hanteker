@@ -52,7 +52,7 @@ impl HantekerApp {
                 });
             });
             if connected && self.awg_output.is_none() {
-                ui.weak("The device does not tell whether it is on.");
+                ui.weak("The device does not report whether the output is on.");
             }
         });
 
@@ -144,7 +144,7 @@ impl HantekerApp {
             });
             ui.add_space(4.0);
             ui.weak(format!(
-                "The output stays within ±{} V: amplitude and offset share that.",
+                "The output stays within ±{} V: amplitude plus offset cannot exceed it.",
                 AWG_MAX_LEVEL
             ));
         });
@@ -194,7 +194,8 @@ impl HantekerApp {
                 offset: awg.offset_v,
                 limit: AWG_MAX_LEVEL,
                 times: &times,
-                unknown: "This waveform is stored on the device and not known here.",
+                unknown: "This waveform is stored on the device; its shape is not known here.",
+
                 caption: &caption,
                 state,
                 state_color,

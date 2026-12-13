@@ -200,8 +200,11 @@ impl Window {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Rectangular => "No window: the narrowest peak and the most spread.",
-            Self::Hann => "A narrow peak and little spread: the one for most signals.",
+            Self::Rectangular => {
+                "No window: the narrowest peak but the strongest leakage, unless a whole \
+                 number of periods fits the capture."
+            }
+            Self::Hann => "Narrow peak, low leakage: a good default for most signals.",
         }
     }
 

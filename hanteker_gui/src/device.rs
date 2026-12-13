@@ -448,11 +448,11 @@ impl Drop for Worker {
 /// in the log: see [`crate::report`].
 pub fn failed() -> String {
     let log = match crate::report::log_path() {
-        Some(path) => format!(" What happened is written in {}.", path.display()),
+        Some(path) => format!(" Details are in {}.", path.display()),
         None => String::new(),
     };
     format!(
-        "The part of the program that has the device failed: the program is to be started \
+        "The device thread of the program crashed. Restart the program to use the device \
          again.{log}"
     )
 }
@@ -993,7 +993,10 @@ impl Worker {
         let total = self.acquire.channels.len() * self.acquire.samples;
         if total == 0 {
             self.acquire.mode = AcquireMode::Stop;
-            self.emit(Event::Error("no channel enabled".to_string()));
+            self.emit(Event::Error(
+                "no channel is enabled: enable at least one".to_string(),
+            ));
+
             self.emit(Event::AcquireStopped);
             if let Err(error) = self.end_acquiring() {
                 self.fail(error);

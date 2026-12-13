@@ -307,13 +307,13 @@ pub fn preset_name(name: &str) -> Result<&str, String> {
     }
     if name.chars().count() > PRESET_NAME_MOST {
         return Err(format!(
-            "The name of a preset has {PRESET_NAME_MOST} characters at most."
+            "A preset name can have at most {PRESET_NAME_MOST} characters."
         ));
     }
     let bad = |c: char| c.is_control() || r#"/\:*?"<>|"#.contains(c);
     if name.starts_with('.') || name.ends_with('.') || name.contains(bad) {
         return Err(
-            r#"The name of a preset has none of / \ : * ? " < > | and no dot at its ends."#
+            r#"A preset name cannot contain / \ : * ? " < > | or start or end with a dot."#
                 .to_owned(),
         );
     }
@@ -333,7 +333,7 @@ pub fn preset_name(name: &str) -> Result<&str, String> {
         || numbered("COM")
         || numbered("LPT")
     {
-        return Err(format!("`{stem}` is the name of a device on Windows."));
+        return Err(format!("`{stem}` is a reserved device name on Windows."));
     }
     Ok(name)
 }
@@ -359,7 +359,7 @@ impl Presets {
         let dir = self
             .dir
             .as_ref()
-            .ok_or("There is no folder to keep presets in.")?;
+            .ok_or("No configuration folder was found to store presets in.")?;
         Ok(dir.join(format!("{name}.{}", Self::EXTENSION)))
     }
 
@@ -405,7 +405,7 @@ impl Presets {
         let name = Self::kept_as(&self.names(), name).unwrap_or(name.to_owned());
         let path = self.path(&name)?;
         write_whole(&path, text)
-            .map_err(|error| format!("Can not write {}: {error}", path.display()))?;
+            .map_err(|error| format!("Cannot write {}: {error}", path.display()))?;
         Ok(name)
     }
 
@@ -413,16 +413,16 @@ impl Presets {
     pub fn load(&self, name: &str) -> Result<String, String> {
         let path = self.path(name)?;
         std::fs::read_to_string(&path).map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => format!("There is no preset `{}`.", name.trim()),
-            _ => format!("Can not read {}: {error}", path.display()),
+            std::io::ErrorKind::NotFound => format!("There is no preset named `{}`.", name.trim()),
+            _ => format!("Cannot read {}: {error}", path.display()),
         })
     }
 
     pub fn delete(&self, name: &str) -> Result<(), String> {
         let path = self.path(name)?;
         std::fs::remove_file(&path).map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => format!("There is no preset `{}`.", name.trim()),
-            _ => format!("Can not delete {}: {error}", path.display()),
+            std::io::ErrorKind::NotFound => format!("There is no preset named `{}`.", name.trim()),
+            _ => format!("Cannot delete {}: {error}", path.display()),
         })
     }
 }

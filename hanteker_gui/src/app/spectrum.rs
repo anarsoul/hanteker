@@ -218,7 +218,7 @@ impl HantekerApp {
             );
             if self.spectrum_captures > 1 {
                 caption += &format!(
-                    "    mean of {} of {}",
+                    "    average of {} of {} captures",
                     average_count, self.spectrum_captures
                 );
             }
@@ -417,7 +417,7 @@ impl HantekerApp {
                 }
             })
             .response
-            .on_hover_text("The mean of the spectra of the last captures.");
+            .on_hover_text("Average the spectra of this many recent captures.");
         ui.separator();
         ui.label("Window");
         egui::ComboBox::from_id_salt("spectrum_window")
@@ -442,7 +442,8 @@ impl HantekerApp {
                 }
             });
         ui.separator();
-        let hint = "The level at the top of the graph.";
+        let hint = "The level at the top of the graph. Auto sets it from the scale, just \
+                    above a sine that fills the screen.";
         ui.label("Top").on_hover_text(hint);
         let mut auto = self.spectrum_ref.is_none();
         if ui.checkbox(&mut auto, "Auto").on_hover_text(hint).changed() {
@@ -491,7 +492,10 @@ impl HantekerApp {
                 !follows || self.spectrum_marks.following.is_some(),
                 egui::Button::new("To peak").selected(follows),
             )
-            .on_hover_text("Keeps M1 on the highest peak and M2 on twice its frequency.")
+            .on_hover_text(
+                "Keep M1 on the highest peak and M2 on twice its frequency (the second \
+                 harmonic).",
+            )
             .clicked()
         {
             self.spectrum_markers = if follows {

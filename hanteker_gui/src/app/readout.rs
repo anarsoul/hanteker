@@ -36,8 +36,8 @@ const WIDEST_EDGE: &str = "< 888.888 ns";
 const NO_VALUE: &str = "—";
 
 /// Told at the name of a row whose channel clips.
-const CLIPPED_HINT: &str = "The signal goes beyond what the device captures at this scale and position: what is \
-     measured is cut off there. A larger scale takes more.";
+const CLIPPED_HINT: &str = "The signal exceeds the range the device captures at this scale and \
+     position, so the measurement is clipped. Choose a larger V/div or move the trace.";
 
 /// Room between the columns of the measurements.
 const READOUT_GAP: f32 = 12.0;
@@ -106,15 +106,15 @@ fn needs(measure: Measure, values: &[Option<f64>]) -> Option<&'static str> {
         | Measure::LowWidth => Value::Period
             .of(values)
             .is_none()
-            .then_some("Needs at least one whole period of the signal on the screen."),
+            .then_some("Needs at least one full period of the signal on screen."),
         Measure::Rise => Value::Rise
             .of(values)
             .is_none()
-            .then_some("Needs a rising edge on the screen, from base to top."),
+            .then_some("Needs a complete rising edge on screen, from base to top."),
         Measure::Fall => Value::Fall
             .of(values)
             .is_none()
-            .then_some("Needs a falling edge on the screen, from top to base."),
+            .then_some("Needs a complete falling edge on screen, from top to base."),
         _ => None,
     }
 }
@@ -279,7 +279,7 @@ impl HantekerApp {
             return;
         }
         if table.blocks.is_empty() {
-            ui.weak("Nothing to measure is chosen: see Measure.");
+            ui.weak("No measurements selected. Choose them in the Measure menu.");
             return;
         }
         let font = egui::TextStyle::Body.resolve(ui.style());
@@ -407,7 +407,7 @@ impl HantekerApp {
             }
         })
         .response
-        .on_hover_text("What is measured of each trace.");
+        .on_hover_text("Choose the measurements shown for each trace.");
     }
 }
 
