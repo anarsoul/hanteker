@@ -85,6 +85,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with the Vulkan driver of older Intel graphics, as the UHD 620, a
   program that draws so started and showed no window. The environment
   variable `WGPU_BACKEND` chooses one of them, as before.
+- All user-facing text is in plain technical English: the GUI's hover
+  texts, keys and mouse help, status bar hints and messages, the MCP tool
+  descriptions and errors, `--help` of the GUI and the CLI, the library's
+  error messages, the READMEs and `FIRMWARE.md`. Error messages say what
+  went wrong and, where it helps, what to do next.
 - CLI: every command, option and value has help text.
 
 ### Fixed
