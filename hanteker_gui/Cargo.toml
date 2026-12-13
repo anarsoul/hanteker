@@ -1,6 +1,6 @@
 [package]
 name = "hanteker_gui"
-description = "GUI to interface with Hantek 2xx2 handheld oscilloscopes (2C42, 2C72, 2D42, 2D72)"
+description = "GUI for the Hantek 2xx2 handheld oscilloscopes (2C42, 2C72, 2D42, 2D72)"
 version = "0.5.0"
 edition = "2024"
 rust-version = "1.96"
