@@ -17,8 +17,8 @@ use super::{
     HantekerApp, Link, VERSION, firmware_told, frequency_control, grid, info, section, stepper,
 };
 
-const CAPTURE_RATE_HINT: &str = "How fast the device starts again after a capture. Back to \
-     Stock if the traces move or the device clicks.";
+const CAPTURE_RATE_HINT: &str = "How quickly the device restarts after each capture. Go back \
+     to Stock if the traces move or the device clicks.";
 
 /// The fastest a signal of the virtual device is: what the inputs of the
 /// device it stands for let through.
@@ -70,9 +70,9 @@ impl HantekerApp {
                 });
             })
             .response
-            .on_disabled_hover_text("The math trace is of both channels: enable them.");
+            .on_disabled_hover_text("Math needs both channels enabled.");
             if !both && *math != MathOp::Off {
-                ui.weak("Not shown: it needs both channels.");
+                ui.weak("Hidden: math needs both channels enabled.");
             }
         });
     }
@@ -99,9 +99,9 @@ impl HantekerApp {
                         })
                         .response
                         .on_hover_text(
-                            "What the virtual device has on this channel, in volts at the \
-                             tip of a probe that is what the channel is set to. Generator \
-                             is what its generator puts out, as the Generator tab has it.",
+                            "The signal the virtual device has on this channel, in volts at \
+                             the probe tip, with the probe the channel is set to. Generator \
+                             is the output of its generator, as set in the Generator tab.",
                         );
                     ui.end_row();
                     if !matches!(
@@ -122,8 +122,7 @@ impl HantekerApp {
                     }
                     ui.end_row();
 
-                    ui.label("Amplitude")
-                        .on_hover_text("From the lowest to the highest.");
+                    ui.label("Amplitude").on_hover_text("Peak-to-peak.");
                     ui.add(
                         egui::DragValue::new(&mut signal.amplitude)
                             .range(0.0..=1000.0)
@@ -165,7 +164,7 @@ impl HantekerApp {
             if has_test_signal {
                 ui.add_enabled_ui(known, |ui| {
                     grid(ui, "test_signal", |ui| {
-                        let hint = "The square the device puts out in place of a generator.";
+                        let hint = "The square wave the device outputs instead of a generator.";
                         ui.label("Test signal").on_hover_text(hint);
                         frequency_control(ui, &mut signal.frequency_hz, max);
                         ui.end_row();
@@ -183,11 +182,11 @@ impl HantekerApp {
                 let changed = ui
                     .add_enabled(forced.is_none(), egui::Checkbox::new(&mut on, "MCP server"))
                     .on_hover_text(
-                        "Lets other programs of this computer, an agent most of all, do \
-                         what is done at this window: connect, set, capture, measure. Off \
-                         unless turned on.",
+                        "Let other programs on this computer, an AI agent in particular, do \
+                         what can be done in this window: connect, change settings, capture, \
+                         measure. Off by default.",
                     )
-                    .on_disabled_hover_text("Set with --mcp or --no-mcp for this run.")
+                    .on_disabled_hover_text("Set for this run by --mcp or --no-mcp.")
                     .changed();
                 if changed {
                     *mcp = on;
@@ -195,7 +194,7 @@ impl HantekerApp {
                 if let Some(url) = remote.url()
                     && ui
                         .small_button("Copy URL")
-                        .on_hover_text(format!("{url}\nWhat a client is given to connect."))
+                        .on_hover_text(format!("{url}\nThe URL an MCP client connects to."))
                         .clicked()
                 {
                     ui.ctx().copy_text(url);
@@ -206,7 +205,10 @@ impl HantekerApp {
             }
             if ui
                 .button("Copy info")
-                .on_hover_text("Copies the versions of the program, the system and the device.")
+                .on_hover_text(
+                    "Copy the program version, the operating system and the connected \
+                     device with its firmware, for a bug report.",
+                )
                 .clicked()
             {
                 ui.ctx().copy_text(info(device));
@@ -370,12 +372,12 @@ impl HantekerApp {
                             parse_volts(text).map(|volts| zero as f64 + volts / per_div as f64)
                         }),
                     )
-                    .on_hover_text("In the volts of the channel the trigger is of.");
+                    .on_hover_text("In volts of the trigger source channel.");
                     half = ui
                         .add_enabled(can_half, egui::Button::new("50 %"))
                         .on_hover_text(
-                            "Halfway between the least and the most of the signal on the \
-                             screen. T",
+                            "Set the trigger level halfway between the signal's minimum and \
+                             maximum on screen. Key: T",
                         )
                         .clicked();
                 });

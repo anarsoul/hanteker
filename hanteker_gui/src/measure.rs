@@ -419,24 +419,25 @@ impl Measure {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Vpp => "From the least to the most of the samples on the screen.",
-            Self::Mean => "The mean of the samples on the screen: the DC part.",
-            Self::Min => "The least of the samples on the screen.",
-            Self::Max => "The most of the samples on the screen.",
-            Self::Rms => "Root mean square, of the whole periods on the screen if there are any.",
-            Self::AcRms => {
-                "Root mean square with the mean taken off, as a multimeter set to AC has it."
+            Self::Vpp => "Peak-to-peak: highest minus lowest sample on screen.",
+            Self::Mean => "Average of the samples on screen: the DC component.",
+            Self::Min => "Lowest sample on screen.",
+            Self::Max => "Highest sample on screen.",
+            Self::Rms => {
+                "RMS over the whole periods on screen, or over all samples on screen if \
+                 there is no whole period."
             }
-            Self::Freq => "Of the mean period.",
-            Self::Period => "The mean of the periods on the screen.",
-            Self::Duty => "How much of a period the signal is above its middle.",
-            Self::HighWidth => "How long the signal is above its middle in a period.",
-            Self::LowWidth => "How long the signal is below its middle in a period.",
-            Self::Rise => {
-                "How long a rising edge takes from 10 % to 90 % of the way from the base to \
-                 the top."
+            Self::AcRms => "RMS with the mean removed, as a multimeter in AC mode reads it.",
+            Self::Freq => "1 / the average period.",
+            Self::Period => "Average of the periods on screen.",
+            Self::Duty => {
+                "Duty cycle: the fraction of a period the signal spends above the midpoint \
+                 between its minimum and maximum."
             }
-            Self::Fall => "The same of a falling edge, from 90 % to 10 %.",
+            Self::HighWidth => "Positive pulse width: time above the midpoint in one period.",
+            Self::LowWidth => "Negative pulse width: time below the midpoint in one period.",
+            Self::Rise => "Rise time of a rising edge, from 10 % to 90 % between base and top.",
+            Self::Fall => "Fall time of a falling edge, from 90 % to 10 % between top and base.",
         }
     }
 

@@ -876,15 +876,18 @@ impl HantekerApp {
         ui.horizontal(|ui| {
             match &self.link {
                 Link::Disconnected => {
-                    if ui.button("Connect").clicked() {
+                    if ui
+                        .button("Connect")
+                        .on_hover_text("Connect to the oscilloscope over USB.")
+                        .clicked()
+                    {
                         self.connect(false);
                     }
                     if ui
                         .button("Virtual")
                         .on_hover_text(
-                            "Connects to a device made in the program, a 2D72 that has \
-                             signals made in it on its channels: for trying the program \
-                             without a device.",
+                            "Connect to a simulated 2D72 with test signals on its \
+                             channels, to try the program without hardware.",
                         )
                         .clicked()
                     {
@@ -917,7 +920,7 @@ impl HantekerApp {
                 let available = !self.unavailable.contains(&function);
                 ui.add_enabled_ui(available, |ui| {
                     ui.selectable_value(&mut self.settings.function, function, label)
-                        .on_disabled_hover_text("This device does not have it.");
+                        .on_disabled_hover_text("Not available on this device.");
                 });
             }
 
@@ -936,21 +939,27 @@ impl HantekerApp {
                             .selected(running)
                             .min_size(egui::vec2(64.0, 0.0)),
                     )
-                    .on_hover_text("Space")
+                    .on_hover_text("Start or stop continuous capture. Key: Space")
                     .clicked()
                 {
                     self.toggle_run();
                 }
                 if ui
                     .add_enabled(self.can_single(), egui::Button::new("Single"))
-                    .on_hover_text("One capture, then stop: the next one, while it runs. S")
+                    .on_hover_text(
+                        "Take one capture and stop. While running, stop after the next \
+                         capture. Key: S",
+                    )
                     .clicked()
                 {
                     self.single();
                 }
                 if ui
                     .add_enabled(self.can_auto(), egui::Button::new("Auto"))
-                    .on_hover_text("Lets the device find settings that show the signal. A")
+                    .on_hover_text(
+                        "Let the device's auto set choose settings that show the signal. \
+                         Key: A",
+                    )
                     .clicked()
                 {
                     self.auto_set();
@@ -958,17 +967,17 @@ impl HantekerApp {
             });
             if self.auto_setting {
                 ui.spinner();
-                ui.label("The device is finding its settings…");
+                ui.label("Auto set in progress on the device…");
             }
 
             if scope {
                 ui.separator();
                 ui.selectable_value(&mut self.view, View::Time, "Time")
-                    .on_hover_text("Volts over time.");
+                    .on_hover_text("Voltage vs. time.");
                 ui.selectable_value(&mut self.view, View::Xy, "XY")
-                    .on_hover_text("Channel 2 over channel 1.");
+                    .on_hover_text("Channel 2 (Y) vs. channel 1 (X).");
                 ui.selectable_value(&mut self.view, View::Spectrum, "Spectrum")
-                    .on_hover_text("The levels of the frequencies in the capture.");
+                    .on_hover_text("Frequency spectrum (FFT) of the capture.");
             }
 
             // What keeps, away from what captures: from the right, so in
@@ -976,7 +985,7 @@ impl HantekerApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add(egui::Button::new("?").selected(self.help))
-                    .on_hover_text("The keys, and what the mouse does. ? or F1")
+                    .on_hover_text("Keyboard and mouse shortcuts. Key: ? or F1")
                     .clicked()
                 {
                     self.help = !self.help;
@@ -988,14 +997,14 @@ impl HantekerApp {
                 ui.add_enabled_ui(self.can_export(), |ui| {
                     if ui
                         .button("PNG")
-                        .on_hover_text("Saves a picture of the screen. Ctrl+P")
+                        .on_hover_text("Save an image of the scope screen. Key: Ctrl+P")
                         .clicked()
                     {
                         self.export_png(ui.ctx());
                     }
                     if ui
                         .button("CSV")
-                        .on_hover_text("Saves the samples on the screen. Ctrl+S")
+                        .on_hover_text("Save the samples on screen as CSV. Key: Ctrl+S")
                         .clicked()
                     {
                         self.export_csv(ui.ctx());
@@ -1280,12 +1289,15 @@ impl HantekerApp {
     /// What state the program is in and what to do about it.
     fn state_hint(&self, ui: &mut egui::Ui) {
         if !self.connected() {
-            ui.weak("Connect a Hantek 2xx2 handheld oscilloscope over USB and press Connect");
+            ui.weak(
+                "Plug in a Hantek 2xx2 handheld oscilloscope and press Connect, or press \
+                 Virtual to try without one.",
+            );
             return;
         }
         let run = match self.settings.function {
             DeviceFunction::Scope => "capture",
-            DeviceFunction::DMM => "read the multimeter",
+            DeviceFunction::DMM => "take multimeter readings",
             DeviceFunction::AWG => {
                 ui.weak("Ready");
                 return;
@@ -1294,11 +1306,11 @@ impl HantekerApp {
         if self.mode == AcquireMode::Stop {
             ui.label(RichText::new("Stopped.").strong().color(WARN_COLOR));
             ui.weak(format!(
-                "The device is free to use by its own keys. Press Run to {run} here: that \
-                 locks its keys and its screen until Stop."
+                "The device's own keys work. Press Run to {run} here; this locks the \
+                 device's keys and screen until Stop."
             ));
         } else {
-            ui.weak("Running. The keys and the screen of the device are locked until Stop.");
+            ui.weak("Running. The device's keys and screen are locked until Stop.");
         }
     }
 
@@ -1322,11 +1334,11 @@ impl HantekerApp {
             self.saving = false;
             let png = match self.screen_rect {
                 Some(rect) => export::png(&shot, rect, ctx.pixels_per_point()),
-                None => Err("the screen is not shown".to_owned()),
+                None => Err("the scope screen is not visible".to_owned()),
             };
             match png {
                 Ok(file) => self.save(ctx, file, "png"),
-                Err(message) => self.error = Some(format!("no picture: {message}")),
+                Err(message) => self.error = Some(format!("could not create the image: {message}")),
             }
         }
         while let Ok(saved) = self.saves.1.try_recv() {
@@ -1337,7 +1349,7 @@ impl HantekerApp {
                     self.export_dir = path.parent().map(PathBuf::from);
                 }
                 Ok(None) => {}
-                Err(message) => self.error = Some(format!("not saved: {message}")),
+                Err(message) => self.error = Some(format!("could not save the file: {message}")),
             }
         }
     }
@@ -1857,7 +1869,10 @@ impl HantekerApp {
         );
         let rect = egui::Rect::from_min_max(egui::pos2(start, top), end.max);
         ui.interact(rect, ui.scope_id().with("graded"), egui::Sense::hover())
-            .on_hover_text("How many of the retained traces passed a place of the screen.");
+            .on_hover_text(
+                "Colour scale: how many retained traces passed through each point. The \
+                 scale is logarithmic.",
+            );
     }
 
     /// Says in the header of the screen, left of the state, at what rate
@@ -1909,14 +1924,15 @@ impl HantekerApp {
             Some(aliasing) => {
                 let nyquist = format_si(aliasing.nyquist_hz, "Hz");
                 format!(
-                    "Sampled at {rate}: what the signal has above {nyquist} shows as \
-                     something slower, and the input lets through up to {}. A faster time \
-                     base samples faster.",
+                    "Sampled at {rate}: signal content above {nyquist} (the Nyquist \
+                     frequency) aliases to a lower frequency, and the input bandwidth is \
+                     {}. A faster time base samples faster.",
                     format_si(aliasing.bandwidth_hz, "Hz"),
                 )
             }
             None => format!(
-                "Sampled at {rate}: the input lets nothing through above half of that, {}.",
+                "Sampled at {rate}: the input bandwidth is below the Nyquist frequency, {}, \
+                 so no aliasing.",
                 format_si(rate_hz / 2.0, "Hz"),
             ),
         };
@@ -1999,7 +2015,7 @@ impl HantekerApp {
                 y_labels: &[],
                 message: lines
                     .is_empty()
-                    .then_some("XY takes a capture of both channels."),
+                    .then_some("XY needs a capture of both channels."),
                 caption: &caption,
                 state,
                 state_color,
@@ -2031,7 +2047,7 @@ impl HantekerApp {
     fn shown_row(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.measures_on, "")
-                .on_hover_text("Shows the measurements. M");
+                .on_hover_text("Show or hide the measurements. Key: M");
             self.measure_menu(ui);
             ui.separator();
 
@@ -2040,8 +2056,10 @@ impl HantekerApp {
                 return;
             }
 
-            ui.checkbox(&mut self.smooth, "Smooth")
-                .on_hover_text("Joins the samples with the curve of sin(x)/x interpolation.");
+            ui.checkbox(&mut self.smooth, "Smooth").on_hover_text(
+                "Draw a sin(x)/x interpolated curve through the samples instead of \
+                     straight lines.",
+            );
             if self.view != View::Time {
                 return;
             }
@@ -2057,17 +2075,17 @@ impl HantekerApp {
                 })
                 .response
                 .on_hover_text(
-                    "Keeps the traces of the captures before on the screen, for this long \
-                     or for good, brighter where they pass often: an eye, and what happens \
-                     once in many captures.",
+                    "Persistence: keep previous traces on screen for this long (or \
+                     forever), brighter where they overlap more often. Good for eye \
+                     diagrams and catching rare glitches.",
                 );
             if self.retain != Retain::Off
                 && ui
                     .checkbox(&mut self.retain_graded, "Graded")
                     .on_hover_text(
-                        "Shows the retained traces in colours for how often they pass a \
-                         place, violet where one did to red where most do, in place of the \
-                         colours of the channels.",
+                        "Colour the retained traces by how often they pass each point, from \
+                         violet (once) to red (most often), instead of in the channel \
+                         colours.",
                     )
                     .changed()
             {
@@ -2076,19 +2094,19 @@ impl HantekerApp {
             ui.separator();
             ui.checkbox(&mut self.histogram_on, "Histogram")
                 .on_hover_text(
-                    "How often each trace is at each level, as bars right of the screen, \
-                     gathered over the captures until Clear: of what is between the time \
-                     cursors if they are on. H",
+                    "Show how often each trace is at each level, as bars to the right of \
+                     the screen, accumulated over captures until Clear. With the time \
+                     cursors on, only the samples between them count. Key: H",
                 );
             if self.histogram_on {
                 ui.checkbox(&mut self.histogram_log, "Log")
-                    .on_hover_text("Bars by the logarithm of how often.");
+                    .on_hover_text("Logarithmic bar lengths.");
             }
             if self.retain != Retain::Off || self.gathers() {
                 ui.separator();
                 if ui
                     .button("Clear")
-                    .on_hover_text("Starts the retained traces and the histogram anew.")
+                    .on_hover_text("Clear the retained traces and reset the histogram.")
                     .clicked()
                 {
                     self.clear_retained();
@@ -2107,7 +2125,7 @@ impl HantekerApp {
         ui.horizontal(|ui| {
             if spectrum {
                 ui.checkbox(&mut self.cursors_time_on, name("Markers"))
-                    .on_hover_text("Two markers to drag along the spectrum.");
+                    .on_hover_text("Two frequency markers to drag along the spectrum.");
                 if self.cursors_time_on {
                     self.marker_readout(ui);
                 }
@@ -2115,7 +2133,8 @@ impl HantekerApp {
             }
             ui.checkbox(&mut self.cursors_time_on, name("Time cursors"))
                 .on_hover_text(
-                    "Two cursors to drag on the screen. Times are from the trigger point.",
+                    "Two vertical cursors to drag on the screen. Times are relative to the \
+                     trigger point.",
                 );
             if self.cursors_time_on {
                 let secs_per_div = self.settings.time_scale.secs_per_div();
@@ -2139,7 +2158,9 @@ impl HantekerApp {
         ui.horizontal(|ui| {
             if spectrum {
                 ui.checkbox(&mut self.cursors_level_on, name("Level cursors"))
-                    .on_hover_text("Two cursors to drag on the spectrum, read in its unit.");
+                    .on_hover_text(
+                        "Two horizontal cursors to drag on the spectrum, read in its unit.",
+                    );
                 let marks = &self.spectrum_marks;
                 if self.cursors_level_on
                     && let Some([y1, y2]) = marks.levels
@@ -2154,7 +2175,8 @@ impl HantekerApp {
             }
             ui.checkbox(&mut self.cursors_level_on, name("Voltage cursors"))
                 .on_hover_text(
-                    "Two cursors to drag on the screen, read in the scale of each channel.",
+                    "Two horizontal cursors to drag on the screen, read in each channel's \
+                     scale.",
                 );
             if self.cursors_level_on {
                 let [y1, y2] = self.cursors_level;
@@ -2192,37 +2214,34 @@ impl Drop for HantekerApp {
 /// The keys, as the help window tells them. Those of the scope alone do
 /// nothing with the multimeter or the generator.
 const KEYS: [(&str, &str); 12] = [
-    ("Space", "Run or Stop"),
-    ("S", "Single"),
-    ("A", "Auto"),
+    ("Space", "Run or stop"),
+    ("S", "Single capture"),
+    ("A", "Auto set"),
     ("← →", "Slower or faster time base"),
-    (
-        "↑ ↓",
-        "Smaller or larger scale of the channel the trigger is of",
-    ),
-    ("1 2", "Channel on or off"),
-    ("T", "Trigger level at half of the signal"),
+    ("↑ ↓", "Smaller or larger V/div of the trigger source"),
+    ("1 2", "Turn channel 1 or 2 on or off"),
+    ("T", "Set the trigger level to the middle of the signal"),
     ("H", "Histogram on or off"),
-    ("M", "Measurements shown or folded"),
+    ("M", "Show or hide the measurements"),
     ("Ctrl+S", "Save as CSV"),
     ("Ctrl+P", "Save as PNG"),
-    ("? F1", "This window"),
+    ("? F1", "Show or hide this window"),
 ];
 
 /// What the mouse does on the screen.
 const MOUSE: [(&str, &str); 7] = [
     ("Wheel", "Time base"),
-    ("Shift+Wheel", "Scale of the channel the trigger is of"),
-    ("Wheel on a channel marker", "Scale of that channel"),
+    ("Shift+Wheel", "V/div of the trigger source"),
+    ("Wheel on a channel marker", "V/div of that channel"),
     (
         "Drag a marker",
-        "Channel position, trigger level, trigger point",
+        "Move a channel position, the trigger level or the trigger point",
     ),
-    ("Double click a marker", "Centres it"),
-    ("Drag a cursor", "Moves it"),
+    ("Double-click a marker", "Centre it"),
+    ("Drag a cursor", "Move it"),
     (
-        "Drag the levels of the spectrum",
-        "Moves its top; a double click fits it",
+        "Drag the spectrum's level scale",
+        "Move its top; double-click to fit it",
     ),
 ];
 

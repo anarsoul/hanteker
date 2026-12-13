@@ -106,12 +106,15 @@ fn show(_text: &str) {}
 /// the log is.
 pub fn fatal(text: &str, details: &str) {
     let log = match write_log(text, details) {
-        Some(path) => format!("This is written in {}.", path.display()),
-        None => "It could not be written in a log.".to_owned(),
+        Some(path) => format!(
+            "The details are saved in {}. Please attach that file to a bug report.",
+            path.display()
+        ),
+        None => "The details could not be saved to a log file. Please include this message \
+                 in a bug report."
+            .to_owned(),
     };
-    show(&format!(
-        "Hanteker stopped:\n\n{text}\n\n{log} Please attach it to a bug report."
-    ));
+    show(&format!("Hanteker stopped:\n\n{text}\n\n{log}"));
 }
 
 /// After the hook of the standard library, which prints the panic where
@@ -126,12 +129,13 @@ pub fn install_panic_hook() {
     let print = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         print(info);
-        let message = info.payload_as_str().unwrap_or("a panic of no message");
+        let message = info.payload_as_str().unwrap_or("a panic without a message");
         let place = info
             .location()
             .map_or_else(String::new, |place| format!(" at {place}"));
         let thread = std::thread::current();
-        let name = thread.name().unwrap_or("a thread of no name");
+        let name = thread.name().unwrap_or("an unnamed thread");
+
         let backtrace = std::backtrace::Backtrace::force_capture();
         let text = format!("{message}\n\nin {name}{place}");
         if thread.id() == main {

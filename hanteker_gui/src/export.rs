@@ -76,7 +76,7 @@ pub fn png(shot: &ColorImage, rect: Rect, pixels_per_point: f32) -> Result<Vec<u
     );
     let rect = rect.intersect(whole);
     if !rect.is_positive() {
-        return Err("the screen is not in the picture of the window".to_owned());
+        return Err("the scope screen is not within the window image".to_owned());
     }
     let part = shot.region(&rect, Some(pixels_per_point));
     let mut file = Vec::new();

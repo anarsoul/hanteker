@@ -42,11 +42,11 @@ impl HantekerApp {
     /// scope are not to be set from another function of it.
     fn presets_not_now(&self) -> Option<&'static str> {
         if !self.connected() {
-            Some("The settings are those of the device: connect it first.")
+            Some("Presets apply to the device's settings: connect it first.")
         } else if self.settings.function != DeviceFunction::Scope {
-            Some("The presets are of the scope: switch to it first.")
+            Some("Presets are for the scope: switch to Scope first.")
         } else if self.auto_setting {
-            Some("The device is finding its settings: wait for it.")
+            Some("Auto is running on the device. Wait for it to finish.")
         } else {
             None
         }
@@ -184,11 +184,11 @@ impl HantekerApp {
                 for name in &names {
                     if ui.button(name).clicked() {
                         let done = self.load_preset(name);
-                        self.preset_done(done, format!("Preset `{name}` set."));
+                        self.preset_done(done, format!("Preset `{name}` applied."));
                     }
                 }
                 if names.is_empty() {
-                    ui.weak("None kept yet");
+                    ui.weak("No presets saved yet");
                 }
                 ui.separator();
                 if ui.button("Save as…").clicked() {
@@ -212,7 +212,7 @@ impl HantekerApp {
             self.presets.names = self.presets.files.names();
         }
         menu.response.on_hover_text(
-            "The settings of the scope kept under a name, and how the capture is shown.",
+            "Save the scope settings and the display options under a name, and recall them.",
         );
     }
 
@@ -248,10 +248,10 @@ impl HantekerApp {
                         ui.colored_label(super::ERROR_COLOR, error);
                     }
                     _ if replaces => {
-                        ui.weak("There is one of this name: it is replaced.");
+                        ui.weak("A preset with this name exists and will be replaced.");
                     }
                     _ => {
-                        ui.weak("The settings as they are now, under this name.");
+                        ui.weak("Saves the current settings under this name.");
                     }
                 }
                 ui.horizontal(|ui| {
