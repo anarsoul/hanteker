@@ -4,7 +4,7 @@ use std::{env, io};
 use anyhow::bail;
 use clap_complete::generate;
 use hanteker_lib::device::cfg::DeviceFunction;
-use hanteker_lib::models::hantek2xx2::{CAPTURE_MAX, Hantek2xx2};
+use hanteker_lib::models::hantek2xx2::{CAPTURE_MAX, Hantek2xx2, Hantek2xx2Error};
 use log::warn;
 
 use crate::cli::{AwgCli, CaptureCli, ChannelCli, Cli, DeviceCli, ScopeCli, ShellCli, cli_command};
@@ -28,7 +28,7 @@ pub(crate) fn handle_device(
     hantek: &mut Hantek2xx2,
 ) -> anyhow::Result<()> {
     if cli.start && cli.stop {
-        bail!("must not specify start and stop at the same time.");
+        bail!("--start and --stop cannot be used together");
     }
 
     if cli.start {
@@ -120,7 +120,7 @@ pub(crate) fn handle_channel(
 }
 
 pub(crate) fn handle_capture(
-    _parent: &Cli,
+    parent: &Cli,
     cli: &CaptureCli,
     hantek: &mut Hantek2xx2,
 ) -> anyhow::Result<()> {
@@ -129,13 +129,13 @@ pub(crate) fn handle_capture(
     channels.sort_unstable();
     channels.dedup();
     if channels.is_empty() {
-        bail!("at least one channel must be specified.");
+        bail!("no channel given: select at least one with -c");
     }
 
     // Checked before the device is switched, which the library would not.
     if cli.capture_chunk < 64 {
         bail!(
-            "minimum length of chunks=64, asked for={}",
+            "--capture-chunk {} is too small: the minimum is 64 samples",
             cli.capture_chunk
         );
     }
@@ -143,10 +143,10 @@ pub(crate) fn handle_capture(
     let most = CAPTURE_MAX / channels.len();
     if cli.capture_chunk > most {
         bail!(
-            "maximum length of chunks={} with {} channel(s), asked for={}",
+            "--capture-chunk {} is too large: the maximum is {} samples with {} channel(s)",
+            cli.capture_chunk,
             most,
-            channels.len(),
-            cli.capture_chunk
+            channels.len()
         );
     }
 
@@ -159,7 +159,17 @@ pub(crate) fn handle_capture(
 
     let mut left = cli.num_captures;
     while left != Some(0) {
-        let captured = hantek.capture(&channels, cli.capture_chunk)?;
+        let captured = match hantek.capture(&channels, cli.capture_chunk) {
+            Ok(captured) => captured,
+            // A capture takes about 0.25 s plus 3072 sample periods: longer
+            // than the default timeout at the slow time bases.
+            Err(Hantek2xx2Error::CaptureNotReady) => bail!(
+                "no capture within the timeout of {} ms: the device may be waiting \
+                 for a trigger, or the time base needs a longer --timeout",
+                parent.timeout
+            ),
+            Err(error) => return Err(error.into()),
+        };
         if lock.write_all(&captured).is_err() || lock.flush().is_err() {
             // Probably stream closed.
             return Ok(());
@@ -179,13 +189,11 @@ pub(crate) fn handle_awg(
             || cli.duty_trap_rise.is_none()
             || cli.duty_trap_low.is_none())
     {
-        bail!(
-            "When specifying duty for trap, all three duties must be specified at the same time: high, low and rise."
-        );
+        bail!("--duty-trap-rise, --duty-trap-high and --duty-trap-low must be given together");
     }
 
     if cli.start && cli.stop {
-        bail!("must not specify awg start and stop at the same time.");
+        bail!("--start and --stop cannot be used together");
     }
 
     if cli.force_mode {
@@ -209,8 +217,8 @@ pub(crate) fn handle_awg(
         if !parent.no_quirks {
             // Had me scratching my head for a while wondering why...
             warn!(
-                "The offset in the UI will not be updated properly, but it is set. \
-                   This is a bug in the device firmware."
+                "The offset is set, but the device screen does not show the new value. \
+                 This is a firmware bug."
             );
         }
     }
@@ -234,8 +242,8 @@ pub(crate) fn handle_awg(
         hantek.awg_start()?;
         if !parent.no_quirks {
             warn!(
-                "The running status in the UI will not be updated properly, but it is set. \
-               This is a bug in the device firmware."
+                "The output state is set, but the device screen does not show it. \
+                 This is a firmware bug."
             );
         }
     }
@@ -243,8 +251,8 @@ pub(crate) fn handle_awg(
         hantek.awg_stop()?;
         if !parent.no_quirks {
             warn!(
-                "The running status in the UI will not be updated properly, but it is set. \
-               This is a bug in the device firmware."
+                "The output state is set, but the device screen does not show it. \
+                 This is a firmware bug."
             );
         }
     }

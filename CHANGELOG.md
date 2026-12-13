@@ -85,6 +85,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with the Vulkan driver of older Intel graphics, as the UHD 620, a
   program that draws so started and showed no window. The environment
   variable `WGPU_BACKEND` chooses one of them, as before.
+- CLI: every command, option and value has help text.
 
 ### Fixed
 
