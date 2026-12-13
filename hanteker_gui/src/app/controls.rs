@@ -1,9 +1,7 @@
 //! The panel of the controls of the scope.
 
 use eframe::egui::{self, RichText};
-use hanteker_lib::device::cfg::{
-    AwgType, Coupling, Probe, Scale, TimeScale, TriggerMode, TriggerSlope,
-};
+use hanteker_lib::device::cfg::{Coupling, Probe, Scale, TimeScale, TriggerMode, TriggerSlope};
 
 use hanteker_lib::models::VirtualWaveform;
 
@@ -13,9 +11,7 @@ use crate::format::{format_scale, format_volts, parse_volts, pretty_unit};
 use crate::screen::{self, CHANNEL_COLORS};
 use crate::settings::{H_DIVS, NUM_CHANNELS, UNITS_PER_DIV, V_DIVS, probe_factor};
 
-use super::{
-    HantekerApp, Link, VERSION, firmware_told, frequency_control, grid, info, section, stepper,
-};
+use super::{HantekerApp, frequency_control, grid, section, stepper};
 
 const CAPTURE_RATE_HINT: &str = "How quickly the device restarts after each capture. Go back \
      to Stock if the traces move or the device clicks.";
@@ -44,7 +40,6 @@ impl HantekerApp {
             if self.virtual_connected() {
                 self.signal_controls(ui);
             }
-            self.device_controls(ui);
         });
     }
 
@@ -142,80 +137,6 @@ impl HantekerApp {
                 });
             }
         });
-    }
-
-    /// The square a device without a generator puts out, and what the
-    /// program and the device are, for a bug report.
-    fn device_controls(&mut self, ui: &mut egui::Ui) {
-        let device = match &self.link {
-            Link::Connected(name) => Some((name.as_str(), self.patch)),
-            _ => None,
-        };
-        let has_test_signal = device.is_some() && self.has_generator == Some(false);
-        // Until the device has told its frequency there is nothing to change.
-        let known = self.test_signal_applied.is_some();
-        let max = AwgType::Square.max_frequency();
-        let signal = &mut self.test_signal;
-        section(ui, "Device", None, |ui| {
-            ui.label(format!("Hanteker {VERSION}"));
-            if let Some((name, patch)) = device {
-                ui.label(format!("{name}, {}", firmware_told(patch)));
-            }
-            if has_test_signal {
-                ui.add_enabled_ui(known, |ui| {
-                    grid(ui, "test_signal", |ui| {
-                        let hint = "The square wave the device outputs instead of a generator.";
-                        ui.label("Test signal").on_hover_text(hint);
-                        frequency_control(ui, &mut signal.frequency_hz, max);
-                        ui.end_row();
-
-                        ui.label("Duty").on_hover_text(hint);
-                        ui.add(egui::Slider::new(&mut signal.duty, 0..=100).suffix(" %"));
-                        ui.end_row();
-                    });
-                });
-            }
-            let (mcp, remote) = (&mut self.mcp, &self.remote);
-            let forced = remote.forced();
-            let mut on = forced.unwrap_or(*mcp);
-            ui.horizontal(|ui| {
-                let changed = ui
-                    .add_enabled(forced.is_none(), egui::Checkbox::new(&mut on, "MCP server"))
-                    .on_hover_text(
-                        "Let other programs on this computer, an AI agent in particular, do \
-                         what can be done in this window: connect, change settings, capture, \
-                         measure. Off by default.",
-                    )
-                    .on_disabled_hover_text("Set for this run by --mcp or --no-mcp.")
-                    .changed();
-                if changed {
-                    *mcp = on;
-                }
-                if let Some(url) = remote.url()
-                    && ui
-                        .small_button("Copy URL")
-                        .on_hover_text(format!("{url}\nThe URL an MCP client connects to."))
-                        .clicked()
-                {
-                    ui.ctx().copy_text(url);
-                }
-            });
-            if let Some(error) = remote.error() {
-                ui.colored_label(ui.visuals().warn_fg_color, error);
-            }
-            if ui
-                .button("Copy info")
-                .on_hover_text(
-                    "Copy the program version, the operating system and the connected \
-                     device with its firmware, for a bug report.",
-                )
-                .clicked()
-            {
-                ui.ctx().copy_text(info(device));
-            }
-        });
-        signal.frequency_hz = signal.frequency_hz.clamp(1, max);
-        signal.duty = signal.duty.min(100);
     }
 
     pub(super) fn channel_controls(&mut self, ui: &mut egui::Ui, idx: usize) {

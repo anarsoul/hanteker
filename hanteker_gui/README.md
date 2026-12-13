@@ -417,14 +417,16 @@ point in seconds, then the voltage of each channel, then the math trace if
 it is on. `PNG…` saves a picture of the screen as it is when the item is
 chosen.
 
-## Device and test signal
+## Settings
 
-`Device`, the last section of the control panel, shows the program
-version, the connected model and whether its firmware has the patch.
-`Copy info` copies this, with the operating system, for a bug report.
+`⚙` at the right of the toolbar opens the `Settings` window. `Device`
+shows the connected model and whether its firmware has the patch.
+`Control` turns the MCP server on or off, see [MCP server](#mcp-server).
+`Program` shows the program version; `Copy info` copies it with the
+operating system and the device, for a bug report. Esc closes the window.
 
 The models without a generator, the 2C42 and 2C72, output a square wave
-instead, 1 kHz at power-on. For them, `Device` has a `Test signal` with
+instead, 1 kHz at power-on. For them, `Settings` has a `Test signal` with
 its frequency and `Duty`, and the `Generator` tab is
 disabled.
 
@@ -469,12 +471,13 @@ the oscilloscope function.
 
 ## MCP server
 
-With `MCP server` under `Device` turned on, or with `--mcp`, other programs
+With `MCP server` in `Settings` turned on, or with `--mcp`, other programs
 on this computer can do everything that can be done in the window: most
 of all an AI agent such as Claude Code. The server is off by default. It
 listens on 127.0.0.1 only, at `http://127.0.0.1:2072/mcp` or on the port
 given with `--mcp-port`, has no password, and rejects requests sent by web
-pages in a browser. `Copy URL` copies its address. For Claude Code:
+pages in a browser. Click the address shown under `MCP server` to copy
+it. For Claude Code:
 
     claude mcp add --transport http hanteker http://127.0.0.1:2072/mcp
 

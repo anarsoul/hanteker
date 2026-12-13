@@ -57,7 +57,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--virtual` or the `Virtual` button in the GUI: a 2D72 made in the
   program, with signals made in it, for trying and testing without a
   device.
-- GUI: an MCP server, off unless turned on under `Device` or with `--mcp`:
+- GUI: an MCP server, off unless turned on in `Settings` or with `--mcp`:
   another program of the same computer, an agent most of all, connects,
   sets, captures and reads measurements, samples, the spectrum and
   pictures through it.
@@ -97,6 +97,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the time view as in the spectrum (were `Voltage cursors`).
 - GUI: `CSV` and `PNG` are items of the `Export` menu in the toolbar, no
   longer buttons of their own.
+- GUI: the device, the test signal, the MCP server and `Copy info` are in
+  a `Settings` window, opened with `⚙` in the toolbar, no longer a
+  `Device` section of the control panel.
 
 ### Fixed
 
