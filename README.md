@@ -16,11 +16,22 @@ built for each system:
 | --- | --- |
 | `hanteker-<version>-linux-x86_64.tar.gz` | Linux on x86_64, with glibc 2.35 or newer: Ubuntu 22.04, Debian 12 and later |
 | `hanteker-<version>-linux-arm64.tar.gz` | Linux on ARM64, with glibc 2.35 or newer. On a GPU of OpenGL ES 2.0 alone the GUI is started with `--renderer glow` |
-| `hanteker_gui-<version>-windows-x86_64.exe`, `hanteker_cli-<version>-windows-x86_64.exe` | Windows on x86_64 |
+| `hanteker-<version>-windows-x86_64.msi` | Windows on x86_64: an installer of the GUI |
+| `hanteker_gui-<version>-windows-x86_64.exe`, `hanteker_cli-<version>-windows-x86_64.exe` | Windows on x86_64: the programs alone, to be run from any folder |
 | `hanteker-<version>-macos-arm64.zip` | macOS 11 or newer on Apple silicon: `Hanteker.app` and `hanteker_cli` |
 | `hanteker-<version>-macos-x86_64.zip` | macOS 11 or newer on Intel: the same |
 
 What changed is in [CHANGELOG.md](CHANGELOG.md).
+
+On Windows the `.msi` installs the GUI for all users, in
+`Program Files\Hanteker`, with a folder `Hanteker` in the Start menu of three
+shortcuts: `Hanteker`, `Hanteker (OpenGL renderer)` and `Hanteker (software
+renderer)`. The first is the one to use; the other two are for a GPU or a
+driver the window is not drawn right with, see the
+[GUI's README](hanteker_gui/README.md). It is taken away again in `Apps` of
+the settings of Windows. The CLI is not in it: it is the `.exe` of its own.
+Neither the installer nor the programs are signed, and SmartScreen may warn
+of them.
 
 On macOS, `Hanteker.app` is not signed by a developer Apple knows, so a
 downloaded one has to be let out of quarantine:

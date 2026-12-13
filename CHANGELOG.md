@@ -48,6 +48,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - GUI: `--renderer glow`, drawing with OpenGL in place of wgpu, for a GPU
   of no more than OpenGL ES 2.0 or OpenGL 2.1, as a Mali-400 with lima.
 - A build for Linux on ARM64, `linux-arm64`, among those of a release.
+- An installer for Windows, `hanteker-<version>-windows-x86_64.msi`, beside
+  the `.exe`s: the GUI in `Program Files` and a folder in the Start menu
+  with three shortcuts: the GUI, the GUI with `--renderer glow` and the
+  GUI with `--fallback-adapter`.
 - GUI: an icon.
 - A virtual device, `Hantek2xx2::open_virtual` in the library and
   `--virtual` or the `Virtual` button in the GUI: a 2D72 made in the
