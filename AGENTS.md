@@ -52,7 +52,9 @@ A cargo workspace of three crates, edition 2024, all of the same version.
   (gfx-rs/wgpu#9845).
   `assets/`: the icon, as SVG and made from it as PNG, ICO and ICNS, the
   desktop entry for Linux, and `Info.plist` of `Hanteker.app`, which the
-  CI makes for macOS. `build.rs` puts the icon into the Windows binary
+  CI makes for macOS. `wix/`: what the installer for Windows is made of,
+  with `cargo wix`: `main.wxs`, whose `UpgradeCode` never changes, and the
+  GPL as RTF. `build.rs` puts the icon into the Windows binary
   and makes `VERSION` of what `git describe` says.
 - `device.rs`: the worker thread. It alone owns the USB device; the UI sends
   it `Command`s and gets `Event`s over channels, and never blocks on USB.

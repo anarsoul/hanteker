@@ -83,7 +83,10 @@ the GPU fails as the window is made.
 On Windows the window is drawn with Direct3D 12 where the GPU has it, then
 with OpenGL, and with Vulkan last; a discrete GPU comes before an
 integrated one. The environment variable `WGPU_BACKEND`, as `dx12`, `gl` or
-`vulkan`, has it be that one.
+`vulkan`, has it be that one. The installer for Windows puts a shortcut
+of each of the two options into the Start menu: `Hanteker (OpenGL
+renderer)` starts the program with `--renderer glow`, `Hanteker (software
+renderer)` with `--fallback-adapter`.
 
 wgpu, which draws the window, needs Vulkan, Metal, Direct3D 12, OpenGL 3.3
 or OpenGL ES 3.0. A GPU of no more than OpenGL ES 2.0 or OpenGL 2.1, as a

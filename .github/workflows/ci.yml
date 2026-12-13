@@ -116,6 +116,14 @@ jobs:
       # bundle is signed again as a whole, as one whose seal does not match
       # what is in it is refused on Apple silicon. Info.plist wants three
       # numbers for the version: that of Cargo.toml, not of the tag.
+      #
+      # On Windows there is an installer of the GUI too, an MSI, which
+      # cargo-wix makes of hanteker_gui/wix with the WiX Toolset v3 the
+      # runner has. It takes the program as it was built, and its version
+      # is that of Cargo.toml as well: Windows Installer knows no -rc1. The
+      # manifest of the package is named: the paths in main.wxs are from
+      # the folder of the manifest cargo-wix is given, which is that of the
+      # workspace otherwise.
       - name: Package
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -129,6 +137,10 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             cp "$release/hanteker_gui.exe" "dist/hanteker_gui-$suffix.exe"
             cp "$release/hanteker_cli.exe" "dist/hanteker_cli-$suffix.exe"
+            cargo install cargo-wix --version 0.3.9 --locked
+            cargo wix --package hanteker_gui --target ${{ matrix.target }} \
+              --no-build --nocapture --output "dist/hanteker-$suffix.msi" \
+              hanteker_gui/Cargo.toml
           elif [ "$RUNNER_OS" = macOS ]; then
             assets=hanteker_gui/assets
             folder="bundle/hanteker-$suffix"
