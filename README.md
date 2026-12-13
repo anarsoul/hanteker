@@ -15,6 +15,7 @@ built for each system:
 | File | For |
 | --- | --- |
 | `hanteker-<version>-linux-x86_64.tar.gz` | Linux on x86_64, with glibc 2.35 or newer: Ubuntu 22.04, Debian 12 and later |
+| `hanteker-<version>-linux-arm64.tar.gz` | Linux on ARM64, with glibc 2.35 or newer. On a GPU of OpenGL ES 2.0 alone the GUI is started with `--renderer glow` |
 | `hanteker_gui-<version>-windows-x86_64.exe`, `hanteker_cli-<version>-windows-x86_64.exe` | Windows on x86_64 |
 | `hanteker-<version>-macos-arm64.zip` | macOS 11 or newer on Apple silicon: `Hanteker.app` and `hanteker_cli` |
 | `hanteker-<version>-macos-x86_64.zip` | macOS 11 or newer on Intel: the same |
