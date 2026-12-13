@@ -95,6 +95,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the test signal is `Duty` (was `High`), the spectrum's trace selector is
   `Source` (was `Of`), and the horizontal cursors are `Level cursors` in
   the time view as in the spectrum (were `Voltage cursors`).
+- GUI: `CSV` and `PNG` are items of the `Export` menu in the toolbar, no
+  longer buttons of their own.
 
 ### Fixed
 

@@ -990,26 +990,32 @@ impl HantekerApp {
                 {
                     self.help = !self.help;
                 }
-                self.presets_menu(ui);
-                if !scope {
-                    return;
+                if scope {
+                    ui.add_enabled_ui(self.can_export(), |ui| {
+                        ui.menu_button("Export", |ui| {
+                            if ui
+                                .add(egui::Button::new("CSV…").shortcut_text("Ctrl+S"))
+                                .on_hover_text(
+                                    "Save the samples on screen: time relative to the \
+                                     trigger and the voltage of each channel.",
+                                )
+                                .clicked()
+                            {
+                                self.export_csv(ui.ctx());
+                            }
+                            if ui
+                                .add(egui::Button::new("PNG…").shortcut_text("Ctrl+P"))
+                                .on_hover_text("Save an image of the scope screen.")
+                                .clicked()
+                            {
+                                self.export_png(ui.ctx());
+                            }
+                        })
+                        .response
+                        .on_hover_text("Save the capture as CSV data or a PNG image.");
+                    });
                 }
-                ui.add_enabled_ui(self.can_export(), |ui| {
-                    if ui
-                        .button("PNG")
-                        .on_hover_text("Save an image of the scope screen. Key: Ctrl+P")
-                        .clicked()
-                    {
-                        self.export_png(ui.ctx());
-                    }
-                    if ui
-                        .button("CSV")
-                        .on_hover_text("Save the samples on screen as CSV. Key: Ctrl+S")
-                        .clicked()
-                    {
-                        self.export_csv(ui.ctx());
-                    }
-                });
+                self.presets_menu(ui);
             });
         });
     }
