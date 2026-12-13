@@ -111,6 +111,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and nothing was seen of it.
 - GUI: in a narrow window, the toolbar and the rows below the screen
   continue on a second line; their buttons went off the edge of the window.
+- GUI: a value at the bound of two ranges is shown in one of them: a
+  measurement of about 1 V jumped between `1000 mV` and `1.00 V`, and of
+  about 100 kHz between `100.00 kHz` and `100.0 kHz`.
 - A capture that was asked for with no bytes, or not read to its end, had
   the stock firmware write samples over its own settings: neither is done
   any more.

@@ -48,20 +48,27 @@ pub fn format_scale(scale: &Scale, probe: &Probe) -> String {
     }
 }
 
+/// Volts as millivolts below 1 V, with two decimals below 10 V and with one
+/// above. The range is chosen by the value as it is rounded: 0.9996 V is
+/// `1.00 V`, not `1000 mV`, so that a value that wavers at the bound does
+/// not jump between the two.
 pub fn format_volts(volts: f32) -> String {
     let abs = volts.abs();
-    if abs < 1.0 {
+    if (abs * 1000.0).round() < 1000.0 {
         format!("{:.0} mV", volts * 1000.0)
-    } else if abs < 10.0 {
+    } else if (abs * 100.0).round() < 1000.0 {
         format!("{:.2} V", volts)
     } else {
         format!("{:.1} V", volts)
     }
 }
 
-/// Formats a value in a base unit with a fitting prefix: `0.0123` V as
-/// `12.30 mV`.
+/// Formats a value in a base unit with a fitting prefix and four significant
+/// digits: `0.0123` V as `12.30 mV`. The prefix and the decimals are chosen
+/// by the value rounded to those digits: 99999.9 Hz is `100.0 kHz`, not
+/// `100.00 kHz`.
 pub fn format_si(value: f64, unit: &str) -> String {
+    let value = round_to_digits(value, 4);
     const PREFIXES: [(f64, &str); 6] = [
         (1e6, "M"),
         (1e3, "k"),
@@ -87,6 +94,24 @@ pub fn format_si(value: f64, unit: &str) -> String {
     format!("{:.*} {}{}", decimals, scaled, prefix, unit)
 }
 
+/// `value` rounded to `digits` significant digits.
+fn round_to_digits(value: f64, digits: i32) -> f64 {
+    if value == 0.0 || !value.is_finite() {
+        return value;
+    }
+    let magnitude = value.abs().log10().floor() as i32;
+    // Multiplied by a power of ten, not divided by one below 1, which is
+    // not exact in binary.
+    let exponent = digits - 1 - magnitude;
+    if exponent >= 0 {
+        let scale = 10f64.powi(exponent);
+        (value * scale).round() / scale
+    } else {
+        let step = 10f64.powi(-exponent);
+        (value / step).round() * step
+    }
+}
+
 /// What is typed for volts: `0.5`, `500 mV`, `500m`, `-1.2 V`, `2 kV`. A
 /// number alone is volts.
 pub fn parse_volts(text: &str) -> Option<f64> {
@@ -108,10 +133,11 @@ pub fn format_math(value: f32, unit: &str) -> String {
     if unit == "V" {
         return format_volts(value);
     }
+    // Chosen by the value as it is rounded, as in `format_volts`.
     let abs = value.abs();
-    let decimals = if abs >= 100.0 {
+    let decimals = if (abs * 100.0).round() >= 10000.0 {
         0
-    } else if abs >= 1.0 {
+    } else if (abs * 10000.0).round() >= 10000.0 {
         2
     } else {
         4
@@ -137,6 +163,30 @@ mod tests {
         // What is told is taken back as it was.
         assert_eq!(parse_volts(&format_volts(3.04)), Some(3.04));
         assert_eq!(parse_volts(&format_volts(-0.12)), Some(-0.12));
+    }
+
+    #[test]
+    fn volts_at_the_bounds_of_their_ranges() {
+        assert_eq!(format_volts(0.9994), "999 mV");
+        assert_eq!(format_volts(0.9996), "1.00 V");
+        assert_eq!(format_volts(1.0004), "1.00 V");
+        assert_eq!(format_volts(-0.9996), "-1.00 V");
+        assert_eq!(format_volts(9.994), "9.99 V");
+        assert_eq!(format_volts(9.996), "10.0 V");
+        assert_eq!(format_math(0.99999, "V²"), "1.00 V²");
+        assert_eq!(format_math(99.996, "V²"), "100 V²");
+    }
+
+    #[test]
+    fn si_at_the_bounds_of_prefixes_and_decimals() {
+        assert_eq!(format_si(0.0123, "V"), "12.30 mV");
+        assert_eq!(format_si(99_999.9, "Hz"), "100.0 kHz");
+        assert_eq!(format_si(100_000.4, "Hz"), "100.0 kHz");
+        assert_eq!(format_si(9.9996, "Hz"), "10.00 Hz");
+        assert_eq!(format_si(999.96, "Hz"), "1.000 kHz");
+        assert_eq!(format_si(0.99996e-6, "s"), "1.000 µs");
+        assert_eq!(format_si(-99_999.9, "Hz"), "-100.0 kHz");
+        assert_eq!(format_si(0.0, "Hz"), "0.000 Hz");
     }
 
     #[test]
