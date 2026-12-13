@@ -198,9 +198,6 @@ fn options(state: &state::State, fallback: bool) -> eframe::NativeOptions {
             // High enough for the controls of a device without a generator,
             // which are the most, to need no scrolling.
             .with_inner_size(state.window.unwrap_or([1280.0, 830.0]))
-            // Or the window gets no more than three quarters of the screen,
-            // which is less than that on the screen of a laptop.
-            .with_clamp_size_to_monitor_size(false)
             // Narrower, and the toolbar, which is 640 points next to the 300
             // of the controls, loses its end. The table of the measurements
             // goes on below where it does not fit.

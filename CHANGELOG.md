@@ -84,6 +84,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Windows programs start where the Visual C++ redistributable is not
   installed: they failed there with `VCRUNTIME140.dll` missing. The C
   runtime is linked into the `.exe`.
+- GUI: the window no larger than the screen. Windows shows none that is
+  larger, as 1280x830 on 1920x1080 at a scale of 150 %: the program ran
+  and nothing was seen of it.
 - A capture that was asked for with no bytes, or not read to its end, had
   the stock firmware write samples over its own settings: neither is done
   any more.
