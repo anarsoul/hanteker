@@ -45,6 +45,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on Windows shown.
 - GUI: `--fallback-adapter`, drawing without the GPU, which is also done
   by itself where the GPU fails.
+- GUI: `--renderer glow`, drawing with OpenGL in place of wgpu, for a GPU
+  of no more than OpenGL ES 2.0 or OpenGL 2.1, as a Mali-400 with lima.
 - GUI: an icon.
 - A virtual device, `Hantek2xx2::open_virtual` in the library and
   `--virtual` or the `Virtual` button in the GUI: a 2D72 made in the

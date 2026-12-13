@@ -15,7 +15,8 @@ mod settings;
 mod state;
 
 const USAGE: &str = "Usage: hanteker_gui [--connect | --run] [--virtual] [--log FILE]
-                    [--mcp | --no-mcp] [--mcp-port PORT] [--fallback-adapter]
+                    [--mcp | --no-mcp] [--mcp-port PORT]
+                    [--renderer wgpu|glow] [--fallback-adapter]
 
   --connect           connect to the device at the start
   --run               connect, and capture
@@ -26,6 +27,8 @@ const USAGE: &str = "Usage: hanteker_gui [--connect | --run] [--virtual] [--log 
                       http://127.0.0.1:2072/mcp, whatever is set under Device
   --no-mcp            have it off for this run
   --mcp-port PORT     have it on another port
+  --renderer NAME     draw with wgpu, as is done without it, or with glow,
+                      for a GPU of no more than OpenGL ES 2.0 or OpenGL 2.1
   --fallback-adapter  draw without the GPU, with a software adapter, as
                       is done when the GPU fails
   --version           tell the version of the program
@@ -183,9 +186,13 @@ fn windows_adapter(
     Ok(adapter.clone())
 }
 
-/// What eframe is to make the window with; `fallback` has it take a
-/// software adapter.
-fn options(state: &state::State, fallback: bool) -> eframe::NativeOptions {
+/// What eframe is to make the window with, drawn by `renderer`; `fallback`
+/// has wgpu take a software adapter.
+fn options(
+    state: &state::State,
+    renderer: eframe::Renderer,
+    fallback: bool,
+) -> eframe::NativeOptions {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
         .expect("the icon is a PNG");
     let mut options = eframe::NativeOptions {
@@ -202,6 +209,7 @@ fn options(state: &state::State, fallback: bool) -> eframe::NativeOptions {
             // of the controls, loses its end. The table of the measurements
             // goes on below where it does not fit.
             .with_min_inner_size([940.0, 560.0]),
+        renderer,
         ..Default::default()
     };
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
@@ -227,6 +235,7 @@ fn main() -> eframe::Result {
     let mut start = app::Start::Idle;
     let mut log = None;
     let mut fallback = false;
+    let mut renderer = eframe::Renderer::Wgpu;
     let mut virtual_device = false;
     let mut remote = app::RemoteOptions {
         forced: None,
@@ -251,6 +260,11 @@ fn main() -> eframe::Result {
                 Some(Ok(port)) => remote.port = port,
                 _ => refuse("--mcp-port: of no port"),
             },
+            "--renderer" => match arguments.next().as_deref() {
+                Some("wgpu") => renderer = eframe::Renderer::Wgpu,
+                Some("glow") => renderer = eframe::Renderer::Glow,
+                _ => refuse("--renderer: of neither wgpu nor glow"),
+            },
             "--fallback-adapter" => fallback = true,
             "--help" | "-h" => {
                 attach_console();
@@ -265,6 +279,14 @@ fn main() -> eframe::Result {
             other => refuse(&format!("{other}: not understood")),
         }
     }
+    // The adapters are of wgpu: glow draws with the OpenGL the system gives
+    // it, which is Mesa's to have drawn without the GPU.
+    if fallback && renderer == eframe::Renderer::Glow {
+        refuse(
+            "--fallback-adapter: not with --renderer glow; \
+             with Mesa, LIBGL_ALWAYS_SOFTWARE=1 draws without the GPU",
+        );
+    }
     if let Err(error) = init_log(log.as_deref()) {
         refuse(&format!("--log {}: {error}", log.unwrap_or_default()));
     }
@@ -274,7 +296,7 @@ fn main() -> eframe::Result {
         let state = state.clone();
         eframe::run_native(
             "Hanteker",
-            options(&state, fallback),
+            options(&state, renderer, fallback),
             Box::new(move |cc| {
                 Ok(Box::new(app::HantekerApp::new(
                     cc,
@@ -303,7 +325,7 @@ fn main() -> eframe::Result {
         }
     }
     // As when wgpu finds no adapter it can use, in a virtual machine of no
-    // 3D, or fails with every one it tries.
+    // 3D, or fails with every one it tries; or glow got no OpenGL.
     if let Err(error) = &result {
         report::fatal(&format!("The window could not be made: {error}"), &details);
     }
