@@ -156,6 +156,9 @@ What the device does that is not obvious:
 All of them are to pass, without warnings, before a change is done. The
 library and the CLI deny warnings in release builds, so build those too.
 
+`.cargo/config.toml` links the C runtime into the programs on Windows with
+MSVC: a fresh Windows has no `VCRUNTIME140.dll`.
+
 The tests need no device. What talks to the device can only be checked with
 one: say so when a change was not tried on hardware.
 
