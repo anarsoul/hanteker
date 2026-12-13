@@ -411,10 +411,11 @@ at the larger of the two channels' V/div, or at the product of the two for
 
 ## Export
 
-`CSV` saves the samples on the screen: the time relative to the trigger
+The `Export` menu at the right of the toolbar saves the capture.
+`CSV…` saves the samples on the screen: the time relative to the trigger
 point in seconds, then the voltage of each channel, then the math trace if
-it is on. `PNG` saves a picture of the screen as it is when the button is
-pressed.
+it is on. `PNG…` saves a picture of the screen as it is when the item is
+chosen.
 
 ## Device and test signal
 
